@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>地铁桌游 · 联机版</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0f172a; color: #e2e8f0; font-family: 'PingFang SC','Microsoft YaHei','Segoe UI',sans-serif; min-height: 100vh; display: flex; justify-content: center; padding: 10px; }
+  .app { display: grid; grid-template-columns: 1fr 380px; gap: 10px; width: 100%; max-width: 1780px; }
+  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; } }
+  .panel { background: #1e293b; border-radius: 12px; padding: 12px 14px; }
+  .map-panel { padding: 6px; overflow: hidden; position: relative; }
+  svg { width: 100%; height: auto; display: block; background: #0b1220; border-radius: 10px; touch-action: none; user-select: none; }
+  .line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
+  .station { fill: #1e293b; stroke: #94a3b8; stroke-width: 1; }
+  .transfer { fill: #f8fafc; stroke: #0f172a; stroke-width: 1.8; }
+  .station-label { fill: #cbd5e1; font-size: 6px; paint-order: stroke; stroke: #0b1220; stroke-width: 1.8px; stroke-linejoin: round; pointer-events: none; }
+  .line-badge { font-size: 9px; font-weight: bold; paint-order: stroke; stroke: #0b1220; stroke-width: 2.2px; stroke-linejoin: round; pointer-events: none; }
+  .reachable { fill: #2563eb !important; stroke: #93c5fd !important; stroke-width: 2.5 !important; cursor: pointer; }
+  .target-mark { fill: #f59e0b !important; stroke: #fbbf24 !important; stroke-width: 3 !important; }
+  .event-mark { stroke: #a78bfa !important; stroke-width: 2 !important; stroke-dasharray: 2.5 1.5; }
+  .selectable { fill: #a78bfa !important; stroke: #ddd6fe !important; stroke-width: 3 !important; cursor: pointer; }
+  .hover-highlight { fill: #ec4899 !important; stroke: #f9a8d4 !important; stroke-width: 3.5 !important; }
+  .side { display: flex; flex-direction: column; gap: 8px; }
+  h1 { font-size: 1.15em; color: #93c5fd; margin-bottom: 2px; }
+  .sub { font-size: 0.75em; color: #94a3b8; margin-bottom: 6px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  .btn { padding: 7px 12px; border: none; border-radius: 8px; font-size: 0.82em; font-weight: 600; cursor: pointer; transition: 0.12s; background: #3b82f6; color: #fff; }
+  .btn:hover { filter: brightness(1.15); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; filter: none; }
+  .btn.gray { background: #475569; } .btn.orange { background: #f59e0b; color: #1e293b; } .btn.green { background: #22c55e; } .btn.red { background: #ef4444; }
+  .btn.small { padding: 4px 8px; font-size: 0.72em; }
+  .stat-list { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; max-height: 260px; overflow-y: auto; }
+  .stat-row { display: flex; gap: 6px; align-items: center; font-size: 0.75em; padding: 4px 5px; border-radius: 5px; cursor: pointer; }
+  .stat-row:hover { background: #2a3b52; }
+  .stat-row.active { background: #334155; }
+  .stat-row .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .stat-row .name { min-width: 52px; font-weight: bold; flex-shrink: 0; }
+  .stat-row .pos { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1; }
+  .stat-row .score { min-width: 24px; text-align: right; color: #fbbf24; font-weight: bold; flex-shrink: 0; }
+  .stat-row .badge { font-size: 0.7em; color: #94a3b8; flex-shrink: 0; }
+  .dice-box { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .dice { width: 48px; height: 48px; background: #f8fafc; color: #0f172a; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.7em; font-weight: bold; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.15); }
+  .target-name { font-size: 1.2em; font-weight: bold; color: #fbbf24; cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { padding: 2px 7px; border-radius: 10px; font-size: 0.68em; background: #334155; border: 1px solid #475569; }
+  .chip.card { background: #1e3a5f; border-color: #3b82f6; cursor: pointer; }
+  .chip.card.disabled { background: #1e293b; border-color: #334155; color: #64748b; cursor: not-allowed; }
+  .log { height: 130px; overflow-y: auto; background: #0b1220; border-radius: 8px; padding: 7px 9px; font-size: 0.73em; line-height: 1.5; color: #94a3b8; }
+  .log .e { color: #c4b5fd; } .log .w { color: #fbbf24; font-weight: 600; }
+  .log .pl0 { color: #93c5fd; } .log .pl1 { color: #fca5a5; } .log .pl2 { color: #86efac; }
+  .log .pl3 { color: #fcd34d; } .log .pl4 { color: #d8b4fe; } .log .pl5 { color: #f9a8d4; }
+  .chat-box { height: 110px; overflow-y: auto; background: #0b1220; border-radius: 8px; padding: 6px 8px; font-size: 0.72em; line-height: 1.5; color: #cbd5e1; margin-top: 6px; }
+  .chat-box .who { color: #93c5fd; font-weight: bold; }
+  .chat-input { display: flex; gap: 4px; margin-top: 4px; }
+  .chat-input input { flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 0.8em; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal.show { display: flex; }
+  .modal-box { background: #1e293b; border-radius: 14px; padding: 18px; max-width: 480px; width: 100%; max-height: 80vh; overflow-y: auto; }
+  .modal-box h2 { font-size: 1.05em; margin-bottom: 10px; color: #fbbf24; }
+  .choice-btn { display: block; width: 100%; text-align: left; padding: 9px 12px; margin: 5px 0; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; cursor: pointer; font-size: 0.85em; }
+  .choice-btn:hover { background: #334155; }
+  .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: #f59e0b; color: #1e293b; padding: 8px 18px; border-radius: 20px; font-weight: bold; font-size: 0.85em; z-index: 60; display: none; }
+  #tooltip { position: fixed; display: none; background: #1e293b; border: 1px solid #a78bfa; border-radius: 8px; padding: 8px 12px; font-size: 0.78em; color: #e2e8f0; pointer-events: none; z-index: 80; max-width: 280px; line-height: 1.5; }
+  #eventPopup, #claimPopup, #rankPopup { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 70; }
+  #eventPopup.show, #claimPopup.show, #rankPopup.show { display: flex; }
+  .event-card, .claim-card, .rank-card { background: linear-gradient(135deg,#1e293b,#0f172a); border: 2px solid #a78bfa; border-radius: 16px; padding: 20px 30px; text-align: center; max-width: 480px; box-shadow: 0 0 40px rgba(167,139,250,0.4); animation: popIn 0.28s ease; }
+  @keyframes popIn { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .event-card .icon, .claim-card .icon, .rank-card .icon { font-size: 2em; margin-bottom: 6px; }
+  .event-card .station, .claim-card .station { font-size: 1.15em; font-weight: bold; margin-bottom: 4px; }
+  .event-card .desc { font-size: 0.88em; color: #cbd5e1; line-height: 1.5; }
+  #tooltip { position: fixed; display: none; background: #1e293b; border: 1px solid #a78bfa; border-radius: 8px; padding: 8px 12px; font-size: 0.78em; color: #e2e8f0; pointer-events: none; z-index: 80; max-width: 280px; line-height: 1.5; }
+  .lobby { max-width: 520px; margin: 0 auto; }
+  .lobby label { display: block; font-size: 0.82em; color: #94a3b8; margin-top: 8px; }
+  .lobby select, .lobby input { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 0.9em; margin-top: 3px; }
+  .timer { font-weight: bold; color: #fbbf24; }
+  .turn-indicator { display: inline-block; padding: 3px 10px; border-radius: 10px; background: #334155; font-size: 0.78em; margin-bottom: 6px; }
+  .player-row-host { border: 1px solid #fbbf24; border-radius: 5px; }
+  .badge-host { font-size: 0.65em; background: #fbbf24; color: #1e293b; padding: 1px 5px; border-radius: 6px; }
+  .badge-ai { font-size: 0.65em; background: #475569; color: #cbd5e1; padding: 1px 5px; border-radius: 6px; }
+  .badge-off { font-size: 0.65em; background: #7f1d1d; color: #fecaca; padding: 1px 5px; border-radius: 6px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<div id="tooltip"></div>
+<div id="eventPopup"><div class="event-card"><div class="icon">⚡</div><div class="station" id="epStation"></div><div class="desc" id="epDesc"></div></div></div>
+<div id="claimPopup"><div class="claim-card"><div class="icon">🏆</div><div class="title" id="cpTitle">获得目标站</div><div class="station" id="cpStation"></div></div></div>
+<div id="rankPopup"><div class="rank-card"><div class="icon">🏆</div><div class="title">游戏结束 · 排行榜</div><div class="rank-list" id="rankList"></div></div></div>
+
+<!-- 大厅 -->
+<div id="lobbyView" class="panel lobby">
+  <h1>🚇 地铁桌游 · 联机</h1>
+  <div class="sub">创建房间或通过房间码加入</div>
+  <label>你的名字</label>
+  <input id="myName" value="玩家" />
+  <label>城市</label>
+  <select id="citySelect"></select>
+  <label>人数（总座位，真人不足 AI 补位）</label>
+  <select id="playerCount">
+    <option value="2">2</option>
+    <option value="3" selected>3</option>
+    <option value="4">4</option>
+    <option value="5">5</option>
+    <option value="6">6</option>
+    <option value="7">7</option>
+    <option value="8">8</option>
+    <option value="9">9</option>
+    <option value="10">10</option>
+  </select>
+  <label>目标站个数</label>
+  <input id="targetCount" type="number" value="15" min="5" max="70" />
+  <label>骰子范围</label>
+  <div class="row">
+    <input id="diceMin" type="number" value="1" min="1" max="20" style="width:80px" />
+    <span>~</span>
+    <input id="diceMax" type="number" value="6" min="1" max="20" style="width:80px" />
+  </div>
+  <label>AI 难度</label>
+  <select id="aiDifficulty">
+    <option value="easy">简单</option>
+    <option value="normal" selected>普通</option>
+    <option value="hard">困难</option>
+    <option value="hell">地狱</option>
+  </select>
+  <div class="row" style="margin-top:14px">
+    <button class="btn" id="btnCreate">创建房间</button>
+    <input id="roomCodeInput" placeholder="房间码" style="width:100px;padding:6px 8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#e2e8f0" />
+    <button class="btn gray" id="btnJoin">加入房间</button>
+  </div>
+</div>
+
+<!-- 房间/游戏 -->
+<div class="app hidden" id="gameView">
+  <div class="panel map-panel">
+    <div style="position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:4px;z-index:10">
+      <button class="btn small gray" onclick="zoomMap(1.2)">+</button>
+      <button class="btn small gray" onclick="zoomMap(0.8)">−</button>
+      <button class="btn small gray" onclick="resetZoom()">⟲</button>
+    </div>
+    <svg id="map" viewBox="0 0 1700 1250" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="side">
+    <div class="panel">
+      <div class="row">
+        <h1 id="appTitle">🚇 地铁桌游</h1>
+        <span id="roomCodeLabel" style="font-size:0.8em;color:#fbbf24;margin-left:auto"></span>
+      </div>
+      <div class="sub" id="statusSub">等待开始…</div>
+      <div class="row" id="lobbyControls">
+        <button class="btn green small" id="btnStart">开始游戏</button>
+        <span style="font-size:0.72em;color:#94a3b8">等待玩家加入…</span>
+      </div>
+      <div class="turn-indicator" id="turnIndicator"></div>
+      <div class="stat-list" id="statList"></div>
+    </div>
+    <div class="panel">
+      <div style="font-size:0.75em;color:#94a3b8">当前目标站（点击跳转）</div>
+      <div class="target-name" id="targetName">—</div>
+      <div style="font-size:0.7em;color:#64748b;margin-top:2px" id="queueRemain"></div>
+    </div>
+    <div class="panel">
+      <div class="dice-box">
+        <div class="dice" id="dice">?</div>
+        <button class="btn orange" id="btnRoll" disabled>投骰子</button>
+        <button class="btn green" id="btnSkip" disabled style="display:none">跳过</button>
+        <span class="timer" id="timerLabel"></span>
+      </div>
+      <div id="hint" style="font-size:0.78em;color:#94a3b8;margin:4px 0"></div>
+      <div style="font-size:0.72em;color:#94a3b8;margin-top:4px">你的手牌（点击传送）</div>
+      <div class="chips" id="hand"></div>
+      <div class="log" id="log" style="margin-top:8px"></div>
+      <div style="font-size:0.72em;color:#94a3b8;margin-top:8px">聊天</div>
+      <div class="chat-box" id="chatBox"></div>
+      <div class="chat-input">
+        <input id="chatInput" placeholder="输入消息…" />
+        <button class="btn small" id="btnSend">发送</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= 状态 ================= */
+let ws = null;
+let myId = localStorage.getItem('playerId') || ('p-' + Math.random().toString(36).slice(2, 8));
+localStorage.setItem('playerId', myId);
+let ROOM = null;     // 最新 state
+let CITIES_DATA = {};
+let cityData = null; // 当前城市图
+
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('map');
+const $ = id => document.getElementById(id);
+
+function toast(msg, ms=1500){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none', ms); }
+function log(msg, cls=''){ const d=document.createElement('div'); if(cls)d.className=cls; d.innerHTML=msg; $('log').appendChild(d); $('log').scrollTop=$('log').scrollHeight; }
+
+/* ================= 加载城市数据 ================= */
+async function loadCities(){
+  const res = await fetch('/api/cities');
+  CITIES_DATA = await res.json();
+  const sel = $('citySelect'); sel.innerHTML='';
+  for(const k in CITIES_DATA){ const o=document.createElement('option'); o.value=k; o.textContent=CITIES_DATA[k].name; sel.appendChild(o); }
+}
+
+/* ================= 图构建（仅渲染用） ================= */
+let ADJ={}, COORDS={}, STATION_LINES={}, ALL=[], DIST={};
+function buildGraph(cityKey){
+  const c = CITIES_DATA[cityKey];
+  ADJ={}; COORDS={}; STATION_LINES={}; DIST={};
+  if(!c) return;
+  for(const line of c.lines){
+    for(const s of line.stations){
+      const [name,x,y]=s; if(!name) continue;
+      COORDS[name]=[x,y];
+      if(!ADJ[name])ADJ[name]=new Set();
+      if(!STATION_LINES[name])STATION_LINES[name]=new Set();
+      STATION_LINES[name].add(line.name);
+    }
+    for(let i=0;i<line.stations.length-1;i++){
+      const a=line.stations[i][0], b=line.stations[i+1][0];
+      if(!a||!b||a===b) continue;
+      ADJ[a].add(b); ADJ[b].add(a);
+    }
+  }
+  ALL=Object.keys(COORDS);
+  cityData = c;
+}
+const isTransfer = n => STATION_LINES[n] && STATION_LINES[n].size > 1;
+function reachExact(start,n){ let cur=new Set([start]); for(let i=0;i<n;i++){ const nxt=new Set(); for(const s of cur) for(const nb of ADJ[s]) nxt.add(nb); cur=nxt; } return cur; }
+function findPath(start,end,n){ const q=[{node:start,path:[start]}]; const seen=new Set([start+':0']); while(q.length){ const {node,path}=q.shift(); const steps=path.length-1; if(steps===n){ if(node===end) return path; continue; } for(const nb of ADJ[node]){ const k=nb+':'+(steps+1); if(seen.has(k)) continue; seen.add(k); q.push({node:nb,path:[...path,nb]}); } } return null; }
+
+/* ================= 地图渲染 ================= */
+let mapGroup=null, pathLayer=null;
+let mapScale=1, mapTx=0, mapTy=0;
+let CX=850, CY=625, VB_W=1700, VB_H=1250;
+let pieces=[];
+
+function applyTransform(){ if(!mapGroup) return; mapGroup.setAttribute('transform', `translate(${mapTx} ${mapTy}) translate(${CX} ${CY}) scale(${mapScale}) translate(${-CX} ${-CY})`); }
+function zoomMap(f){ mapScale=Math.max(0.4,Math.min(4,mapScale*f)); applyTransform(); }
+function resetZoom(){ mapScale=1; mapTx=0; mapTy=0; applyTransform(); }
+
+function computeViewBox(){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const n in COORDS){ const [x,y]=COORDS[n]; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+  if(!isFinite(minX)){minX=0;minY=0;maxX=1700;maxY=1250;}
+  const padX=Math.max(80,(maxX-minX)*0.06), padY=Math.max(80,(maxY-minY)*0.06);
+  const vx=minX-padX, vy=minY-padY, vw=(maxX-minX)+padX*2, vh=(maxY-minY)+padY*2;
+  CX=vx+vw/2; CY=vy+vh/2; VB_W=vw; VB_H=vh;
+  svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
+}
+
+function drawMap(){
+  if(!cityData) return;
+  svg.innerHTML=''; pieces=[];
+  mapGroup=document.createElementNS(NS,'g'); svg.appendChild(mapGroup);
+  for(const line of cityData.lines){
+    const pts=[]; for(const s of line.stations){ pts.push(`${s[1]},${s[2]}`); if(s[3]!==undefined) pts.push(`${s[3]},${s[4]}`); }
+    const pl=document.createElementNS(NS,'polyline'); pl.setAttribute('points',pts.join(' ')); pl.setAttribute('class','line'); pl.setAttribute('stroke',line.color); mapGroup.appendChild(pl);
+  }
+  pathLayer=document.createElementNS(NS,'g'); mapGroup.appendChild(pathLayer);
+  const drawn=new Set();
+  for(const line of cityData.lines){
+    for(const [name,x,y] of line.stations){
+      if(drawn.has(name)) continue; drawn.add(name);
+      const c=document.createElementNS(NS,'circle'); c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',isTransfer(name)?4.5:3); c.setAttribute('class',isTransfer(name)?'transfer':'station'); c.dataset.station=name;
+      if(cityData.events && cityData.events[name]) c.classList.add('event-mark');
+      c.addEventListener('mouseenter', e=>{ const ev=cityData.events&&cityData.events[name]; if(ev){ const tip=$('tooltip'); tip.innerHTML=`<b style="color:#a78bfa">⚡ ${name}</b><br>${ev.d}`; tip.style.display='block'; tip.style.left=Math.min(e.clientX+14,innerWidth-300)+'px'; tip.style.top=Math.min(e.clientY+14,innerHeight-100)+'px'; highlightOptions(name); } });
+      c.addEventListener('mouseleave', ()=>{ $('tooltip').style.display='none'; clearHover(); });
+      mapGroup.appendChild(c);
+    }
+  }
+  drawLabels();
+  computeViewBox();
+  applyTransform();
+  renderPieces();
+}
+
+function drawLabels(){
+  const boxes=[];
+  for(const name in COORDS){
+    const [x,y]=COORDS[name];
+    const t=document.createElementNS(NS,'text'); t.setAttribute('x',x+4); t.setAttribute('y',y+2); t.setAttribute('text-anchor','start'); t.setAttribute('class','station-label'); t.textContent=name; mapGroup.appendChild(t);
+  }
+}
+
+function renderPieces(){
+  if(!ROOM || !ROOM.players) return;
+  // 移除旧棋子
+  if(mapGroup){ mapGroup.querySelectorAll('.piece-g').forEach(e=>e.remove()); }
+  ROOM.players.forEach((p,i)=>{
+    if(!p.pos || !COORDS[p.pos]) return;
+    const [x,y]=COORDS[p.pos];
+    const g=document.createElementNS(NS,'g'); g.setAttribute('class','piece-g');
+    const c=document.createElementNS(NS,'circle'); c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',6); c.setAttribute('fill',p.color.main); c.setAttribute('stroke',p.color.light); c.setAttribute('stroke-width','2'); g.appendChild(c);
+    mapGroup.appendChild(g);
+  });
+}
+
+function clearReach(){ svg.querySelectorAll('.reachable').forEach(c=>c.classList.remove('reachable')); }
+function showReach(set){ svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(set.has(c.dataset.station)) c.classList.add('reachable'); }); }
+function clearHover(){ svg.querySelectorAll('.hover-highlight').forEach(c=>c.classList.remove('hover-highlight')); }
+function hoverHighlight(name){ svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(c.dataset.station===name) c.classList.add('hover-highlight'); }); }
+function highlightOptions(eventName){
+  clearHover();
+  const ev = cityData.events && cityData.events[eventName]; if(!ev) return;
+  const targets=new Set();
+  function collect(e){ if(!e)return; if(e.opts)e.opts.forEach(o=>targets.add(o)); if(e.t==='rail')cityData.rail.forEach(o=>targets.add(o)); if(e.t==='airport')ALL.forEach(o=>targets.add(o)); if(e.cases)e.cases.forEach(c=>collect(c)); if(e.else)collect(e.else); }
+  collect(ev);
+  svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(targets.has(c.dataset.station)) c.classList.add('hover-highlight'); });
+}
+
+/* ================= 渲染 UI ================= */
+function renderUI(){
+  if(!ROOM) return;
+  $('roomCodeLabel').textContent = '房间码：' + ROOM.roomId;
+  $('appTitle').textContent = '🚇 ' + ROOM.cityName + ' 地铁桌游';
+  const p = ROOM.players[ROOM.currentIdx];
+  const isMyTurn = p && p.id === myId && !p.isAI;
+  $('turnIndicator').textContent = p ? (ROOM.status==='playing' ? `当前：${p.name}` : (ROOM.status==='lobby'?'等待开始':'已结束')) : '';
+  $('statusSub').textContent = ROOM.status === 'lobby' ? `等待开始（${ROOM.players.length}/${ROOM.config.playerCount}）` : (ROOM.status==='playing'?'游戏中':'已结束');
+
+  // 玩家列表
+  const list = $('statList'); list.innerHTML='';
+  ROOM.players.forEach((pl, i)=>{
+    const row=document.createElement('div');
+    row.className='stat-row'+(i===ROOM.currentIdx && ROOM.status==='playing'?' active':'');
+    const badges=[];
+    if(pl.isHost) badges.push('<span class="badge-host">房主</span>');
+    if(pl.isAI) badges.push('<span class="badge-ai">AI</span>');
+    if(!pl.connected && !pl.isAI) badges.push('<span class="badge-off">离线</span>');
+    const kickBtn = (ROOM.hostId===myId && !pl.isHost && !pl.isAI) ? `<button class="btn small red" onclick="kick('${pl.id}')">踢</button>` : '';
+    row.innerHTML = `<span class="dot" style="background:${pl.color.main}"></span><span class="name" style="color:${pl.color.light}">${pl.name}</span>${badges.join(' ')}<span class="pos" title="${pl.pos||''}">${pl.pos||'—'}</span><span class="score">${pl.cards?pl.cards.length:0}</span>${kickBtn}`;
+    row.onclick = ()=>{ if(pl.pos && COORDS[pl.pos]) focusOn(pl.pos); };
+    list.appendChild(row);
+  });
+
+  $('targetName').textContent = ROOM.target || '—';
+  $('queueRemain').textContent = ROOM.status==='playing' ? `剩余 ${ROOM.queueLength} 个目标站` : '';
+
+  // 手牌
+  const hand = ROOM.players.find(x=>x.id===myId);
+  const h=$('hand'); h.innerHTML='';
+  if(hand && hand.hand){
+    for(const s of hand.hand){
+      const c=document.createElement('span');
+      c.className='chip card';
+      if(!(isMyTurn && ROOM.phase==='idle')) c.classList.add('disabled');
+      c.textContent=s;
+      c.onmouseenter=()=>hoverHighlight(s);
+      c.onmouseleave=()=>clearHover();
+      c.onclick=()=>{ if(!(isMyTurn && ROOM.phase==='idle')) return; if(confirm(`传送到 ${s}？`)) ws.send(JSON.stringify({type:'useCard', station:s})); };
+      h.appendChild(c);
+    }
+  }
+
+  // 骰子按钮
+  const roll=$('btnRoll'), skip=$('btnSkip');
+  roll.disabled = !(isMyTurn && ROOM.phase==='idle');
+  skip.style.display = (isMyTurn && ROOM.phase==='rolled')?'inline-block':'none';
+  skip.disabled = !(isMyTurn && ROOM.phase==='rolled');
+
+  $('dice').textContent = ROOM.dice || '?';
+  if(ROOM.phase==='rolled' && isMyTurn && !ROOM.pendingSelect){
+    const steps = ROOM.eventSteps!==null ? ROOM.eventSteps : ROOM.dice;
+    const reach = reachExact(hand.pos, steps);
+    clearReach(); showReach(reach);
+  } else { clearReach(); }
+  if(ROOM.pendingSelect && ROOM.pendingSelect.forIdx===ROOM.players.findIndex(x=>x.id===myId)){
+    svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(ROOM.pendingSelect.candidates.includes(c.dataset.station)) c.classList.add('selectable'); });
+  } else { svg.querySelectorAll('.selectable').forEach(c=>c.classList.remove('selectable')); }
+
+  // 渲染棋子
+  renderPieces();
+  // 目标高亮
+  svg.querySelectorAll('circle[data-station]').forEach(c=>{ c.classList.toggle('target-mark', c.dataset.station===ROOM.target); });
+
+  // 提示
+  if(ROOM.status==='playing'){
+    if(isMyTurn){
+      if(ROOM.pendingSelect) $('hint').textContent = ROOM.pendingSelect.hint || '请选择站点';
+      else if(ROOM.phase==='idle') $('hint').textContent='投骰子，或使用手牌传送';
+      else if(ROOM.phase==='rolled') $('hint').textContent='点击高亮站点移动';
+    } else {
+      $('hint').textContent = p ? `${p.name} 行动中…` : '';
+    }
+  }
+  // 倒计时
+  updateTimer();
+}
+
+function updateTimer(){
+  if(!ROOM || ROOM.status!=='playing'){ $('timerLabel').textContent=''; return; }
+  if(!ROOM.turnDeadline){ $('timerLabel').textContent=''; return; }
+  const left = Math.max(0, Math.ceil((ROOM.turnDeadline - (Date.now() - (ROOM.serverNow - Date.now())))/1000));
+  // 简化：用服务器剩余时间的本地估计
+  const serverLeft = Math.max(0, Math.ceil((ROOM.turnDeadline - ROOM.serverNow - (Date.now() - ROOM.serverNow))/1000));
+  $('timerLabel').textContent = `⏳ ${Math.max(0, serverLeft)}s`;
+}
+setInterval(updateTimer, 500);
+
+function focusOn(station){
+  if(!COORDS[station]) return;
+  const [x,y]=COORDS[station];
+  mapScale = Math.max(mapScale, 1.5);
+  mapTx = -(x-CX)*mapScale;
+  mapTy = -(y-CY)*mapScale;
+  applyTransform();
+}
+
+/* ================= WebSocket ================= */
+function connect(){
+  ws = new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws');
+  ws.onopen = ()=>{ ws.send(JSON.stringify({type:'hello', playerId:myId, name:$('myName').value})); };
+  ws.onmessage = (ev)=>{
+    const msg = JSON.parse(ev.data);
+    if(msg.type==='hello'){ myId=msg.playerId; localStorage.setItem('playerId', myId); return; }
+    if(msg.type==='roomCreated' || msg.type==='roomJoined'){
+      $('lobbyView').classList.add('hidden'); $('gameView').classList.remove('hidden');
+      return;
+    }
+    if(msg.type==='state'){
+      ROOM = msg;
+      if(!cityData || cityData.name !== ROOM.cityName){ buildGraph(ROOM.config.city); drawMap(); }
+      renderUI();
+      $('log').innerHTML=''; (ROOM.logs||[]).forEach(l=>log(l.html, l.cls));
+      $('chatBox').innerHTML=''; (ROOM.chat||[]).forEach(c=>appendChat(c));
+      return;
+    }
+    if(msg.type==='log'){ log(msg.html, msg.cls); return; }
+    if(msg.type==='chat'){ appendChat(msg); return; }
+    if(msg.type==='eventPopup'){ $('epStation').textContent=msg.station; $('epDesc').textContent=msg.desc; $('eventPopup').classList.add('show'); setTimeout(()=>$('eventPopup').classList.remove('show'), 2200); return; }
+    if(msg.type==='claimPopup'){ $('cpStation').textContent=msg.station; $('cpTitle').textContent='获得目标站'; $('claimPopup').classList.add('show'); setTimeout(()=>$('claimPopup').classList.remove('show'), 2200); return; }
+    if(msg.type==='gameOver'){
+      const list=$('rankList'); list.innerHTML='';
+      msg.ranking.forEach(r=>{ const d=document.createElement('div'); d.style.cssText='display:flex;gap:8px;padding:6px 10px;background:#0f172a;border-radius:6px;margin:4px 0;font-size:0.88em'; d.innerHTML=`<b>${r.rank}</b><span style="color:${r.color.light}">${r.name}</span><span style="margin-left:auto;color:#fbbf24">${r.score} 张</span>`; list.appendChild(d); });
+      $('rankPopup').classList.add('show'); return;
+    }
+    if(msg.type==='timeout'){ toast('超时，自动跳过回合'); return; }
+    if(msg.type==='error'){ toast(msg.message); return; }
+  };
+}
+function appendChat(c){
+  const box=$('chatBox');
+  const d=document.createElement('div');
+  d.innerHTML=`<span class="who">${c.name}</span>: ${c.text}`;
+  box.appendChild(d); box.scrollTop=box.scrollHeight;
+}
+
+/* ================= 交互 ================= */
+$('btnCreate').onclick = ()=>{
+  if(!ws || ws.readyState!==1){ toast('未连接'); return; }
+  ws.send(JSON.stringify({ type:'createRoom', name:$('myName').value, config:{
+    city:$('citySelect').value, playerCount:parseInt($('playerCount').value),
+    targetCount:parseInt($('targetCount').value), diceMin:parseInt($('diceMin').value),
+    diceMax:parseInt($('diceMax').value), aiDifficulty:$('aiDifficulty').value
+  }}));
+};
+$('btnJoin').onclick = ()=>{
+  const code=$('roomCodeInput').value.trim().toUpperCase();
+  if(!code){ toast('输入房间码'); return; }
+  ws.send(JSON.stringify({ type:'joinRoom', roomId:code, name:$('myName').value }));
+};
+$('btnStart').onclick = ()=>{ ws.send(JSON.stringify({type:'start'})); };
+$('btnRoll').onclick = ()=>{ ws.send(JSON.stringify({type:'roll'})); };
+$('btnSkip').onclick = ()=>{ ws.send(JSON.stringify({type:'skip'})); };
+$('btnSend').onclick = ()=>{
+  const t=$('chatInput').value.trim(); if(!t) return;
+  ws.send(JSON.stringify({type:'chat', text:t}));
+  $('chatInput').value='';
+};
+$('chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnSend').click(); });
+window.kick = (id)=>{ if(confirm('确定踢出该玩家？')) ws.send(JSON.stringify({type:'kick', targetId:id})); };
+$('targetName').onclick = ()=>{ if(ROOM && ROOM.target) focusOn(ROOM.target); };
+
+svg.addEventListener('click', e=>{
+  if(!ROOM || ROOM.status!=='playing') return;
+  const c = e.target.closest('circle[data-station]'); if(!c) return;
+  const station = c.dataset.station;
+  const me = ROOM.players.find(x=>x.id===myId);
+  const isMyTurn = ROOM.players[ROOM.currentIdx] && ROOM.players[ROOM.currentIdx].id===myId && !ROOM.players[ROOM.currentIdx].isAI;
+  if(ROOM.pendingSelect && ROOM.pendingSelect.forIdx===ROOM.players.findIndex(x=>x.id===myId)){
+    if(ROOM.pendingSelect.candidates.includes(station)) ws.send(JSON.stringify({type:'selectStation', station}));
+    return;
+  }
+  if(!isMyTurn || ROOM.phase!=='rolled') return;
+  const steps = ROOM.eventSteps!==null ? ROOM.eventSteps : ROOM.dice;
+  const reach = reachExact(me.pos, steps);
+  if(reach.has(station)) ws.send(JSON.stringify({type:'move', station}));
+});
+
+/* 缩放/拖动 */
+let drag=null;
+svg.addEventListener('pointerdown', e=>{
+  if(e.pointerType==='mouse' && e.button!==0) return;
+  drag={x:e.clientX,y:e.clientY,tx:mapTx,ty:mapTy,moved:false};
+});
+window.addEventListener('pointermove', e=>{
+  if(!drag) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(!drag.moved && Math.hypot(dx,dy)>5) drag.moved=true;
+  if(drag.moved){
+    const rect=svg.getBoundingClientRect();
+    const kx=VB_W/rect.width, ky=VB_H/rect.height;
+    mapTx=drag.tx+dx*kx; mapTy=drag.ty+dy*ky;
+    applyTransform();
+  }
+});
+window.addEventListener('pointerup', ()=>{ drag=null; });
+svg.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const rect=svg.getBoundingClientRect();
+  const kx=VB_W/rect.width, ky=VB_H/rect.height;
+  const px=(e.clientX-rect.left)*kx, py=(e.clientY-rect.top)*ky;
+  const factor = e.deltaY<0?1.12:0.89;
+  const newScale=Math.max(0.4,Math.min(4,mapScale*factor));
+  const gx=(px-mapTx-CX)/mapScale+CX, gy=(py-mapTy-CY)/mapScale+CY;
+  mapTx=px-CX-(gx-CX)*newScale; mapTy=py-CY-(gy-CY)*newScale;
+  mapScale=newScale; applyTransform();
+}, {passive:false});
+
+/* 启动 */
+loadCities().then(connect);
+</script>
+</body>
+</html>
