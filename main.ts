@@ -485,12 +485,13 @@ function prepareRoll(room: Room) {
   room.phase = "idle";
   room.dice = 0;
   room.eventSteps = null;
-  broadcastState(room);
   const p = room.players[room.currentIdx];
   if (p.isAI) {
+    broadcastState(room);
     setTimeout(() => aiTurn(room), 600);
   } else {
-    setTurnTimer(room);
+    setTurnTimer(room);      // 先设 turnDeadline
+    broadcastState(room);    // 再广播，客户端才能拿到 deadline
   }
 }
 
