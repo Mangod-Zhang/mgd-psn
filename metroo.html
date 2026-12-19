@@ -184,6 +184,7 @@
 
 <script>
 /* ================= 状态 ================= */
+let lastStateAt = Date.now();
 let ws = null;
 let myId = localStorage.getItem('playerId') || ('p-' + Math.random().toString(36).slice(2, 8));
 localStorage.setItem('playerId', myId);
@@ -238,6 +239,7 @@ let mapGroup=null, pathLayer=null;
 let mapScale=1, mapTx=0, mapTy=0;
 let CX=850, CY=625, VB_W=1700, VB_H=1250;
 let pieces=[];
+let LABEL_BOXES = [];
 
 function applyTransform(){ if(!mapGroup) return; mapGroup.setAttribute('transform', `translate(${mapTx} ${mapTy}) translate(${CX} ${CY}) scale(${mapScale}) translate(${-CX} ${-CY})`); }
 function zoomMap(f){ mapScale=Math.max(0.4,Math.min(4,mapScale*f)); applyTransform(); }
@@ -279,23 +281,163 @@ function drawMap(){
   renderPieces();
 }
 
-function drawLabels(){
-  const boxes=[];
-  for(const name in COORDS){
-    const [x,y]=COORDS[name];
-    const t=document.createElementNS(NS,'text'); t.setAttribute('x',x+4); t.setAttribute('y',y+2); t.setAttribute('text-anchor','start'); t.setAttribute('class','station-label'); t.textContent=name; mapGroup.appendChild(t);
+function drawLabels() {
+  LABEL_BOXES = [];
+  const hSide = {};
+  for (const line of cityData.lines) {
+    const arr = line.stations;
+    let last = 'U';
+    for (let i = 0; i < arr.length - 1; i++) {
+      const a = arr[i], b = arr[i + 1];
+      if (a[2] === b[2] && a[1] !== b[1]) {
+        if (!hSide[a[0]]) hSide[a[0]] = last;
+        last = hSide[a[0]] === 'U' ? 'D' : 'U';
+        if (!hSide[b[0]]) hSide[b[0]] = last;
+        last = hSide[b[0]] === 'U' ? 'D' : 'U';
+      }
+    }
   }
+  const vSide = {};
+  for (const name in COORDS) {
+    const [x] = COORDS[name];
+    for (const nb of ADJ[name]) {
+      if (COORDS[nb][0] === x && COORDS[nb][1] !== COORDS[name][1]) { vSide[name] = 'R'; break; }
+    }
+  }
+  const pref = {};
+  for (const name in COORDS) {
+    const [x, y] = COORDS[name];
+    const h = [], v = [], s = [];
+    for (const nb of ADJ[name]) {
+      const [nx, ny] = COORDS[nb];
+      const dx = nx - x, dy = ny - y;
+      if (dx === 0 && dy !== 0) v.push({ nb, dx, dy });
+      else if (dy === 0 && dx !== 0) h.push({ nb, dx, dy });
+      else s.push({ nb, dx, dy });
+    }
+    if (h.length > 0 && v.length > 0) {
+      let lS = null, rS = null;
+      for (const e of h) {
+        if (e.dx < 0 && hSide[e.nb]) lS = hSide[e.nb];
+        if (e.dx > 0 && hSide[e.nb]) rS = hSide[e.nb];
+      }
+      let side;
+      if (lS === 'U') side = 'D'; else if (lS === 'D') side = 'U';
+      else if (rS === 'U') side = 'D'; else if (rS === 'D') side = 'U';
+      else side = 'D';
+      pref[name] = 'R' + side;
+    } else if (s.length > 0) {
+      const all = [...h, ...v, ...s];
+      let sx = 0, sy = 0;
+      for (const e of all) { const l = Math.hypot(e.dx, e.dy) || 1; sx += e.dx / l; sy += e.dy / l; }
+      if (Math.hypot(sx, sy) < 0.1) pref[name] = 'R';
+      else {
+        const deg = Math.atan2(-sy, -sx) * 180 / Math.PI;
+        const d = ((deg % 360) + 360) % 360;
+        if (d < 22.5 || d >= 337.5) pref[name] = 'R';
+        else if (d < 67.5) pref[name] = 'RD';
+        else if (d < 112.5) pref[name] = 'D';
+        else if (d < 157.5) pref[name] = 'LD';
+        else if (d < 202.5) pref[name] = 'L';
+        else if (d < 247.5) pref[name] = 'LU';
+        else if (d < 292.5) pref[name] = 'U';
+        else pref[name] = 'RU';
+      }
+    } else if (h.length > 0) pref[name] = hSide[name] || 'U';
+    else if (v.length > 0) pref[name] = vSide[name] || 'R';
+    else pref[name] = 'R';
+  }
+  const DIRS = ['R','L','U','D','RU','RD','LU','LD'];
+  const dirPos = (d, x, y) => {
+    switch (d) {
+      case 'R': return { x: x + 4, y: y + 2, a: 'start' };
+      case 'L': return { x: x - 4, y: y + 2, a: 'end' };
+      case 'U': return { x, y: y - 7, a: 'middle' };
+      case 'D': return { x, y: y + 10, a: 'middle' };
+      case 'RU': return { x: x + 5, y: y - 8, a: 'start' };
+      case 'RD': return { x: x + 5, y: y + 13, a: 'start' };
+      case 'LU': return { x: x - 5, y: y - 8, a: 'end' };
+      case 'LD': return { x: x - 5, y: y + 13, a: 'end' };
+    }
+  };
+  const bbox = (name, p) => {
+    const w = name.length * 5.8;
+    let l, r;
+    if (p.a === 'start') { l = p.x; r = p.x + w; }
+    else if (p.a === 'end') { l = p.x - w; r = p.x; }
+    else { l = p.x - w / 2; r = p.x + w / 2; }
+    return { l, r, t: p.y - 7, b: p.y + 2 };
+  };
+  const hit = (a, b) => !(a.r + 1.5 < b.l || a.l > b.r + 1.5 || a.b + 1.5 < b.t || a.t > b.b + 1.5);
+
+  const order = [];
+  for (const n in COORDS) if (isTransfer(n)) order.push(n);
+  for (const n in COORDS) if (!isTransfer(n)) order.push(n);
+
+  for (const name of order) {
+    const [x, y] = COORDS[name];
+    const pd = pref[name] || 'R';
+    const cands = [pd, ...DIRS.filter(d => d !== pd)];
+    let chosen = null, box = null;
+    for (const d of cands) {
+      const p = dirPos(d, x, y);
+      const b = bbox(name, p);
+      let clash = false;
+      for (const ob of LABEL_BOXES) if (hit(b, ob)) { clash = true; break; }
+      if (!clash) { chosen = p; box = b; break; }
+    }
+    if (!chosen) { chosen = dirPos(pd, x, y); box = bbox(name, chosen); }
+    LABEL_BOXES.push(box);
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', chosen.x); t.setAttribute('y', chosen.y);
+    t.setAttribute('text-anchor', chosen.a);
+    t.setAttribute('class', 'station-label');
+    t.textContent = name;
+    mapGroup.appendChild(t);
+  }
+}
+
+function createPiece(color, outline) {
+  const g = document.createElementNS(NS, 'g');
+  g.style.pointerEvents = 'none';
+
+  const shadow = document.createElementNS(NS, 'ellipse');
+  shadow.setAttribute('rx', '7');
+  shadow.setAttribute('ry', '2.8');
+  shadow.setAttribute('cy', '3.5');
+  shadow.setAttribute('fill', 'rgba(0,0,0,0.45)');
+  g.appendChild(shadow);
+
+  const body = document.createElementNS(NS, 'path');
+  body.setAttribute('d', 'M -6,1 Q -6,-6 0,-6 Q 6,-6 6,1 Q 6,3.5 0,3.5 Q -6,3.5 -6,1 Z');
+  body.setAttribute('fill', color);
+  body.setAttribute('stroke', outline);
+  body.setAttribute('stroke-width', '1.2');
+  g.appendChild(body);
+
+  const hi = document.createElementNS(NS, 'ellipse');
+  hi.setAttribute('cx', '-2');
+  hi.setAttribute('cy', '-2.8');
+  hi.setAttribute('rx', '2');
+  hi.setAttribute('ry', '1.1');
+  hi.setAttribute('fill', 'rgba(255,255,255,0.45)');
+  g.appendChild(hi);
+
+  return g;
 }
 
 function renderPieces(){
   if(!ROOM || !ROOM.players) return;
-  // 移除旧棋子
   if(mapGroup){ mapGroup.querySelectorAll('.piece-g').forEach(e=>e.remove()); }
-  ROOM.players.forEach((p,i)=>{
+  ROOM.players.forEach((p)=>{
     if(!p.pos || !COORDS[p.pos]) return;
     const [x,y]=COORDS[p.pos];
-    const g=document.createElementNS(NS,'g'); g.setAttribute('class','piece-g');
-    const c=document.createElementNS(NS,'circle'); c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',6); c.setAttribute('fill',p.color.main); c.setAttribute('stroke',p.color.light); c.setAttribute('stroke-width','2'); g.appendChild(c);
+    const same = ROOM.players.filter(o => o.pos === p.pos);
+    const idxInSame = same.findIndex(o => o.id === p.id);
+    const offsetX = (idxInSame - (same.length - 1) / 2) * 10;
+    const g = createPiece(p.color.main, p.color.light);
+    g.classList.add('piece-g');
+    g.setAttribute('transform', `translate(${x + offsetX} ${y})`);
     mapGroup.appendChild(g);
   });
 }
@@ -395,10 +537,10 @@ function renderUI(){
 function updateTimer(){
   if(!ROOM || ROOM.status!=='playing'){ $('timerLabel').textContent=''; return; }
   if(!ROOM.turnDeadline){ $('timerLabel').textContent=''; return; }
-  const left = Math.max(0, Math.ceil((ROOM.turnDeadline - (Date.now() - (ROOM.serverNow - Date.now())))/1000));
-  // 简化：用服务器剩余时间的本地估计
-  const serverLeft = Math.max(0, Math.ceil((ROOM.turnDeadline - ROOM.serverNow - (Date.now() - ROOM.serverNow))/1000));
-  $('timerLabel').textContent = `⏳ ${Math.max(0, serverLeft)}s`;
+  const elapsed = Date.now() - lastStateAt;
+  const remainMs = ROOM.turnDeadline - ROOM.serverNow - elapsed;
+  const sec = Math.max(0, Math.ceil(remainMs / 1000));
+  $('timerLabel').textContent = `⏳ ${sec}s`;
 }
 setInterval(updateTimer, 500);
 
@@ -423,7 +565,8 @@ function connect(){
       return;
     }
     if(msg.type==='state'){
-      ROOM = msg;
+  		ROOM = msg;
+  		lastStateAt = Date.now();
       if(!cityData || cityData.name !== ROOM.cityName){ buildGraph(ROOM.config.city); drawMap(); }
       renderUI();
       $('log').innerHTML=''; (ROOM.logs||[]).forEach(l=>log(l.html, l.cls));
