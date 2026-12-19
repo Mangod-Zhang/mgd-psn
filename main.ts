@@ -1,3 +1,4 @@
+// main.ts
 import { serveDir } from "jsr:@std/http@1.0.0/file-server";
 
 const kv = await Deno.openKv();
@@ -8,26 +9,17 @@ async function checkPassword(pass: string) {
   const hashBuffer = await crypto.subtle.digest("SHA-256", msgUint8);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-
   const dbHash = await kv.get(["admin", "hash"]);
-  if (!dbHash.value) {
-    await kv.set(["admin", "hash"], hashHex);
-    return true;
-  }
+  if (!dbHash.value) { await kv.set(["admin", "hash"], hashHex); return true; }
   return hashHex === dbHash.value;
 }
 
 function broadcast(message: string) {
   for (const client of clients) {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(message);
-    }
+    if (client.readyState === WebSocket.OPEN) client.send(message);
   }
 }
 
-/* ============================================================
-   地铁桌游：城市数据
-   ============================================================ */
 const CITIES: Record<string, any> = {
   zhengzhou: {
     name: "郑州",
@@ -119,25 +111,24 @@ const CITIES: Record<string, any> = {
     ],
     targetPool: [],
     events: {
-  '青龙机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '米盖机场T1': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '米盖机场T2': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '韩氏仙刃机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '半律机场T1': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '半律机场T2': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  '宁南机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
-  
-  '洛川北站': { t:'condByLine',
-       cases:[
-          { line:['洛2号线'], t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','洛川云岗站','东玉','九林星都站','九林西站','青龙机场','洛川东站     ','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'从2号线到达，乘坐城际铁路，可到达沿线任一车站'},
+      '青龙机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '米盖机场T1': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '米盖机场T2': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '韩氏仙刃机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '半律机场T1': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '半律机场T2': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '宁南机场': { t:'airport', d:'停留两回合后直飞任意地铁站（本站除外）' },
+      '洛川北站': { t:'condByLine',
+        cases:[
+          { line:['洛2号线'], t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','洛川云岗站','东玉','九林星都站','九林西站','青龙机场','洛川东站','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'从2号线到达，乘坐城际铁路，可到达沿线任一车站'},
           { line:['洛1号线'], t:'skip', n:1,d:'从1号线到达，被人流阻挡，停1回合' }
         ],
         else:{ t:'none' },
-       d:'从1号线到达，被人流阻挡，停1回合;从2号线到达，乘坐城际铁路，可到达沿线任一车站，否则无事发生' 
-       },
+        d:'从1号线到达，被人流阻挡，停1回合;从2号线到达，乘坐城际铁路，可到达沿线任一车站，否则无事发生'
+      },
       '洛川火车站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','青龙机场','洛川东站','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'乘坐洛洛、洛今、洛机港城际铁路，可到达沿线任一车站' },
-     '洛川万象站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','青龙机场'], d:'乘坐洛洛、洛机港城际铁路，可到达沿线任一车站' },
-     '洛川西站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','青龙机场'], d:'乘坐洛洛、洛机港城际铁路，可到达沿线任一车站' },
+      '洛川万象站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','青龙机场'], d:'乘坐洛洛、洛机港城际铁路，可到达沿线任一车站' },
+      '洛川西站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站','青龙机场'], d:'乘坐洛洛、洛机港城际铁路，可到达沿线任一车站' },
       '九林西站': { t:'choice',opts:['洛川北站','洛川云岗站','东玉','九林星都站','九林西站'], d:'乘坐洛九城际铁路，可到达沿线任一车站' },
       '九林星都站': { t:'choice',opts:['洛川北站','洛川云岗站','东玉','九林星都站','九林西站'], d:'乘坐洛九城际铁路，可到达沿线任一车站' },
       '洛宁北站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛宁北站','洛宁火车站'], d:'乘坐洛洛城际铁路，可到达沿线任一车站' },
@@ -145,7 +136,6 @@ const CITIES: Record<string, any> = {
       '今州南站': { t:'choice',opts:['洛川北站','洛川火车站','洛川东站','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'乘坐洛今城际铁路，可到达沿线任一车站' },
       '星港南站': { t:'choice',opts:['洛川北站','洛川火车站','洛川东站','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'乘坐洛今城际铁路，可到达沿线任一车站' },
       '月湖火车站': { t:'choice',opts:['洛川北站','洛川火车站','洛川东站','星港南站','月湖火车站','今州南站','米盖机场T1','米盖机场T2'], d:'乘坐洛今城际铁路，可到达沿线任一车站' },
-
       '花棠': { t:'choice',opts:['金融汇','图书馆北','王家堤','桐林','花棠','董寨南','王家村'], d:'沿千俞快速路行驶，可选择前往金融汇，图书馆北，王家堤，桐林，花棠，董寨南或王家村' },
       '千俞':{t:'choice',opts:['集贸','松林','二里堡东','千俞','北山','南山','森林公园西(洛)'],d:'沿千俞快速路行驶，可选择前往集贸，松林，二里堡东，千俞，北山，南山或森林公园西'},
       '洛川大剧院': { t:'extraRoll', delay:0, duration:0, multi:1, d:'观看精彩演出，流连忘返，再投一次骰子' },
@@ -153,22 +143,8 @@ const CITIES: Record<string, any> = {
       '佳谷新城': { t:'invest', d:'进行投资，投一次骰子，点数大则前进，反之后退' },
       '会展中心(洛)': { t:'skip', n:1, d:'参加漫展，停1回合' },
       '兰河公园': { t:'skip', n:1, d:'欣赏自然风景，停1回合' },
-      '天楼世纪城': { t:'condByPoint',
-       cases:[
-          { parity: 'even', t:'front',n:3, d:'到达时点数为偶，前进三步'},
-          { parity:'odd', t:'skip', n:1,d:'到达时点数为奇，停1回合' }
-        ],
-        else:{ t:'none' },
-       d:'世纪城实行限流，到达时点数为偶，前进两步；到达时点数为奇，停1回合' 
-       },
-      '金融新城': { t:'condByPoint',
-       cases:[
-          { min:50,t:'extraRoll',delay:1, duration:1, multi:1,d:'到达时点数较大，下回合多投一次骰子'},
-          { max:49.99, t:'back', n:5,d:'到达时点数较小，后退5步' }
-        ],
-        else:{ t:'none' },
-       d:'到达时点数较大，下回合多投一次骰子；到达时点数较小，后退5步' 
-       },
+      '天楼世纪城': { t:'condByPoint', cases:[{ parity: 'even', t:'front',n:3, d:'到达时点数为偶，前进三步'},{ parity:'odd', t:'skip', n:1,d:'到达时点数为奇，停1回合' }], else:{ t:'none' }, d:'世纪城实行限流，到达时点数为偶，前进两步；到达时点数为奇，停1回合' },
+      '金融新城': { t:'condByPoint', cases:[{ min:50,t:'extraRoll',delay:1, duration:1, multi:1,d:'到达时点数较大，下回合多投一次骰子'},{ max:49.99, t:'back', n:5,d:'到达时点数较小，后退5步' }], else:{ t:'none' }, d:'到达时点数较大，下回合多投一次骰子；到达时点数较小，后退5步' },
       '洛川科技馆': { t:'skip', n:1, d:'参观科技馆，停1回合' },
       '图书馆': { t:'skip', n:1, d:'沉浸在书海中，停1回合' },
       '海洋馆': { t:'front', n:3, d:'看见了可爱的海豹，心情大好，前进3步' },
@@ -176,25 +152,10 @@ const CITIES: Record<string, any> = {
       '洛川第三人民医院': { t:'skip', n:1, d:'检查身体，停1回合' },
       '洛川市第五人民医院': { t:'skip', n:1, d:'检查身体，停1回合' },
       '欢乐谷': { t:'extraRoll', delay:1, duration:1, multi:1, d:'玩得开心，下回合多投一次骰子' },
-      '两河南沿': { t:'condByLine',
-       cases:[
-          { line:['洛3号线'], t:'skip', n:1,d:'从3号线到达，乘客太多，等待下一班车，停1回合' }
-        ],
-        else:{ t:'none' },
-       d:'若从3号线到达，乘客太多，等待下一班车，停1回合' 
-       },
-     '洛川东站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛川东站','洛川云岗站'], d:'可乘坐火车前往洛川任意一个火车站' },
-     '洛川云岗站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛川东站','洛川云岗站'], d:'可乘坐火车前往洛川任意一个火车站' },
-
-       '今州东站': { 
-        t:'condByLine', 
-        cases:[
-          { line:['今2号线'], t:'skip', n:1, d:'从2号线到达，高铁换乘人满为患，停1回合' },
-          { line:['今4号线'], t:'front', n:3, d:'从4号线到达，顺着人流快速出站，前进3步' }
-        ], 
-        else:{ t:'none' }, 
-        d:'从2号线到达，高铁换乘人满为患，停1回合；从4号线到达，顺着人流快速出站，前进3步' 
-      },
+      '两河南沿': { t:'condByLine', cases:[{ line:['洛3号线'], t:'skip', n:1,d:'从3号线到达，乘客太多，等待下一班车，停1回合' }], else:{ t:'none' }, d:'若从3号线到达，乘客太多，等待下一班车，停1回合' },
+      '洛川东站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛川东站','洛川云岗站'], d:'可乘坐火车前往洛川任意一个火车站' },
+      '洛川云岗站': { t:'choice',opts:['洛川北站','洛川火车站','洛川万象站','洛川西站','洛川东站','洛川云岗站'], d:'可乘坐火车前往洛川任意一个火车站' },
+      '今州东站': { t:'condByLine', cases:[{ line:['今2号线'], t:'skip', n:1, d:'从2号线到达，高铁换乘人满为患，停1回合' },{ line:['今4号线'], t:'front', n:3, d:'从4号线到达，顺着人流快速出站，前进3步' }], else:{ t:'none' }, d:'从2号线到达，高铁换乘人满为患，停1回合；从4号线到达，顺着人流快速出站，前进3步' },
       '绿地双子广场': { t:'invest', d:'在双子塔商圈进行投资，投一次骰子决定收益' },
       '青龙塘': { t:'extraRoll', delay:0, duration:0, multi:2, d:'钓鱼钓到了青龙鱼，运气大增，多投两次骰子'},
       '米家庄': { t:'skip', n:1, d:'停一回合观赏优美的夜景'},
@@ -213,11 +174,9 @@ const CITIES: Record<string, any> = {
       '今州北站': { t:'choice',opts:['今州北站','今州西站','今州南站','肥州北站','月湖火车站'], d:'可乘坐火车前往今州任意一个火车站' },
       '今州西站': { t:'choice',opts:['今州北站','今州西站','今州南站','肥州北站','月湖火车站'], d:'可乘坐火车前往今州任意一个火车站' },
       '肥州北站': { t:'choice',opts:['今州北站','今州西站','今州南站','肥州北站','月湖火车站'], d:'可乘坐火车前往今州任意一个火车站' },
-
       '星港站东广场': { t:'choice', opts:['星港站东广场','星港站西广场'], d:'可跨越星港站来到西广场' },
       '星港站西广场': { t:'choice', opts:['星港站西广场','星港站东广场'], d:'可跨越星港站来到东广场' },
       '林华广场': { t:'skip', n:1, d:'欣赏古林，停一回合' },
-      
       '九林艺术中心': { t:'extraRoll', delay:1, duration:1, multi:1, d:'看完艺术展灵感迸发，下回合多投一次骰子' },
       '星都塔': { t:'skip', n:1, d:'排队登塔俯瞰全城，停1回合' },
       '北星都湖': { t:'front', n:3, d:'湖边漫步，前进三步' },
@@ -228,32 +187,40 @@ const CITIES: Record<string, any> = {
       '观星岩区': { t:'skip', n:1, d:'了解古燕海人的观星文化，停一回合' },
       '九林电视塔': { t:'skip', n:1, d:'游览电视塔，停一回合' },
       '思稻铺': { t:'invest', d:'在思稻铺商圈进行投资，投一次骰子决定收益' },
-      '吉祥路': { 
-        t:'condByLine', 
-        cases:[
-          { line:['九1号线'], t:'front', n:2, d:'从1号线到达，行车速度快，前进2步' },
-          { line:['九3号线'], t:'skip', n:1, d:'从3号线到达，发车间隔太疏，等车1回合' }
-        ], 
-        else:{ t:'none' }, 
-        d:'从3号线到达，发车间隔太疏，等车1回合；从1号线到达，行车速度快，前进2步' 
-      },
+      '吉祥路': { t:'condByLine', cases:[{ line:['九1号线'], t:'front', n:2, d:'从1号线到达，行车速度快，前进2步' },{ line:['九3号线'], t:'skip', n:1, d:'从3号线到达，发车间隔太疏，等车1回合' }], else:{ t:'none' }, d:'从3号线到达，发车间隔太疏，等车1回合；从1号线到达，行车速度快，前进2步' },
       '黄州泉东路': { t:'choice',opts:['九大研发园','第七寨子','黄州泉西路','黄州泉路','黄州泉东路'], d:'沿黄州泉路主路行驶，可选择前往九大研发园，第七寨子，黄州泉西路，黄州泉路，黄州泉东路' },
       '黄州泉路': { t:'choice',opts:['九大研发园','第七寨子','黄州泉西路','黄州泉路','黄州泉东路'], d:'沿黄州泉路主路行驶，可选择前往九大研发园，第七寨子，黄州泉西路，黄州泉路，黄州泉东路' },
       '黄州泉西路': { t:'choice',opts:['九大研发园','第七寨子','黄州泉西路','黄州泉路','黄州泉东路'], d:'沿黄州泉路主路行驶，可选择前往九大研发园，第七寨子，黄州泉西路，黄州泉路，黄州泉东路' },
       '东风': { t:'choice',opts:['九林西站','九林星都站'], d:'可乘坐火车前往九林任意一个火车站' },
-
-     '星光城': { t:'invest', d:'在星光城进行投资，投一次骰子决定收益' },
+      '星光城': { t:'invest', d:'在星光城进行投资，投一次骰子决定收益' },
       '洛宁南站': { t:'choice',opts:['洛宁北站','洛宁火车站','洛宁南站'], d:'可乘坐火车前往洛宁任意一个火车站' },
-      '东郊五铺': { t:'extraRoll', delay:0, duration:0, multi:1, d:'品尝美食，多投一次骰子' },
-  },
+      '东郊五铺': { t:'extraRoll', delay:0, duration:0, multi:1, d:'品尝美食，多投一次骰子' }
+    },
     rail: [],
     badges: []
   }
 };
 
-/* ============================================================
-   地铁桌游：图缓存
-   ============================================================ */
+function autoBadges(city: any) {
+  const badges: any[] = [];
+  for (const line of city.lines) {
+    const arr = line.stations.filter((s: any) => s[0]);
+    if (arr.length < 2) continue;
+    const short = line.name.replace(/号线|线/g, '') || line.name;
+    const off = 40;
+    const [x0, y0] = arr[0], [x1, y1] = arr[1];
+    let dx = x0 - x1, dy = y0 - y1;
+    const L = Math.hypot(dx, dy) || 1;
+    badges.push([short, x0 + dx / L * off, y0 + dy / L * off, line.color]);
+    const n = arr.length;
+    const [ex0, ey0] = arr[n - 1], [ex1, ey1] = arr[n - 2];
+    let edx = ex0 - ex1, edy = ey0 - ey1;
+    const EL = Math.hypot(edx, edy) || 1;
+    badges.push([short, ex0 + edx / EL * off, ey0 + edy / EL * off, line.color]);
+  }
+  return badges;
+}
+
 type Ctx = {
   lines: any[]; events: any; rail: string[];
   ADJ: Record<string, Set<string>>;
@@ -344,14 +311,11 @@ function findPath(ctx: Ctx, start: string, end: string, n: number): string[] | n
   return null;
 }
 
-/* ============================================================
-   地铁桌游：房间/游戏
-   ============================================================ */
 type Player = {
   id: string; name: string; isAI: boolean; connected: boolean; isHost: boolean;
   ws?: WebSocket;
   pos: string | null; cards: string[]; hand: string[];
-  skip: number; buff: number; lastPath: string[] | null;
+  skip: number; buff: number; lastPath: string[] | null; lastPathDashed?: boolean;
   pendingFlight: boolean; pendingDoubleRoll: boolean; multiRoll: { until: number; count: number } | null;
   extraRolls: number; turnIndex: number;
 };
@@ -440,6 +404,7 @@ function stateFor(room: Room, viewerId: string) {
       skip: p.skip, buff: p.buff, extraRolls: p.extraRolls,
       pendingFlight: p.pendingFlight, pendingDoubleRoll: p.pendingDoubleRoll,
       multiRoll: p.multiRoll, turnIndex: p.turnIndex,
+      lastPath: p.lastPath, lastPathDashed: p.lastPathDashed || false,
       color: PLAYER_COLORS[i]
     })),
     currentIdx: room.currentIdx,
@@ -487,7 +452,7 @@ function startGame(room: Room) {
     room.players.push({
       id: "ai-" + i, name: "AI-" + i, isAI: true, connected: true, isHost: false,
       pos: null, cards: [], hand: [],
-      skip: 0, buff: 0, lastPath: null,
+      skip: 0, buff: 0, lastPath: null, lastPathDashed: false,
       pendingFlight: false, pendingDoubleRoll: false, multiRoll: null,
       extraRolls: 0, turnIndex: 0
     });
@@ -503,7 +468,7 @@ function startGame(room: Room) {
   room.players.forEach((p, i) => {
     p.pos = all[i % all.length];
     p.cards = []; p.hand = [];
-    p.skip = 0; p.buff = 0; p.lastPath = null;
+    p.skip = 0; p.buff = 0; p.lastPath = null; p.lastPathDashed = false;
     p.pendingFlight = false; p.pendingDoubleRoll = false; p.multiRoll = null;
     p.extraRolls = 0; p.turnIndex = 0;
   });
@@ -529,7 +494,8 @@ function beginTurn(room: Room) {
   if (room.status !== "playing") return;
   clearTurnTimer(room);
   room.chainDepth = 0;
-  const p = room.players[room.currentIdx];
+  const idx = room.currentIdx;
+  const p = room.players[idx];
   if (!p) return;
   p.turnIndex = (p.turnIndex || 0) + 1;
   p.extraRolls = 0;
@@ -538,7 +504,7 @@ function beginTurn(room: Room) {
 
   if (p.skip > 0) {
     p.skip--;
-    addLog(room, `${p.name} 因事件停留，本回合跳过（剩 ${p.skip}）`, "pl" + room.currentIdx);
+    addLog(room, `${p.name} 因事件停留，本回合跳过（剩 ${p.skip}）`, "pl" + idx);
     setTimeout(() => nextTurn(room), 500);
     return;
   }
@@ -547,24 +513,26 @@ function beginTurn(room: Room) {
     p.extraRolls = 0;
     const opts = room.ctx.ALL.filter(s => s !== p.pos);
     if (!p.isAI) {
-      room.pendingSelect = { candidates: opts, hint: "机场：点击任意站点直飞", forIdx: room.currentIdx };
-      broadcastState(room);
+      room.pendingSelect = { candidates: opts, hint: "机场：点击任意站点直飞", forIdx: idx };
       setTurnTimer(room);
-         } else {
-        let best = opts[0], bd = distOf(room.ctx, best, room.target!);
-        for (const o of opts) { const d = distOf(room.ctx, o, room.target!); if (d < bd) { bd = d; best = o; } }
-        const from = p.pos!;
-        p.pos = best; p.lastPath = null; p.buff = 0;
-        if (best === from) {
-          addLog(room, `${p.name} 选择留在 <b>${best}</b>，结束回合`, "pl" + idx);
-          broadcastState(room);
-          setTimeout(() => endTurn(room), 500);
-        } else {
-          addLog(room, `${p.name} 前往 <b>${best}</b>`, "pl" + idx);
-          broadcastState(room);
-          setTimeout(() => landingCheck(room, idx, [from, best]), 500);
-        }
+      broadcastState(room);
+    } else {
+      let best = opts[0], bd = distOf(room.ctx, best, room.target!);
+      for (const o of opts) { const d = distOf(room.ctx, o, room.target!); if (d < bd) { bd = d; best = o; } }
+      const from = p.pos!;
+      p.pos = best;
+      if (best === from) {
+        p.lastPath = null; p.lastPathDashed = false;
+        addLog(room, `${p.name} 选择留在 <b>${best}</b>，结束回合`, "pl" + idx);
+        broadcastState(room);
+        setTimeout(() => endTurn(room), 500);
+      } else {
+        p.lastPath = [from, best]; p.lastPathDashed = true; p.buff = 0;
+        addLog(room, `${p.name} 前往 <b>${best}</b>`, "pl" + idx);
+        broadcastState(room);
+        setTimeout(() => landingCheck(room, idx, [from, best]), 500);
       }
+    }
     return;
   }
   prepareRoll(room);
@@ -580,8 +548,8 @@ function prepareRoll(room: Room) {
     broadcastState(room);
     setTimeout(() => aiTurn(room), 600);
   } else {
-    setTurnTimer(room);      // 先设 turnDeadline
-    broadcastState(room);    // 再广播，客户端才能拿到 deadline
+    setTurnTimer(room);
+    broadcastState(room);
   }
 }
 
@@ -633,11 +601,12 @@ function handleClaim(room: Room, idx: number) {
   if (room.ctx.events[t]) {
     setTimeout(() => {
       if (room.status !== "playing") return;
+      broadcastRoom(room, { type: "hidePopup", popup: "claim" });
       room.chainDepth = 0;
       triggerEvent(room, t, idx, p.lastPath);
-    }, 1500);
+    }, 2200);
   } else {
-    setTimeout(() => { endTurn(room); }, 1500);
+    setTimeout(() => { endTurn(room); }, 2200);
   }
 }
 
@@ -670,7 +639,8 @@ function aiTurn(room: Room) {
     const from = p.pos!;
     p.hand = p.hand.filter(s => s !== bestCard);
     p.pos = bestCard;
-    p.lastPath = null; p.buff = 0; p.extraRolls = 0;
+    p.lastPath = [from, bestCard]; p.lastPathDashed = true;
+    p.buff = 0; p.extraRolls = 0;
     room.chainDepth = 0;
     addLog(room, `${p.name} 传送至 <b>${bestCard}</b>`, "pl" + idx);
     broadcastState(room);
@@ -704,7 +674,7 @@ function aiRoll(room: Room) {
   const best = noisy[0];
   const prev = p.pos!;
   p.pos = best.station;
-  p.lastPath = best.path;
+  p.lastPath = best.path; p.lastPathDashed = false;
   addLog(room, `${p.name} 从 <b>${prev}</b> 到 <b>${best.station}</b>`, "pl" + idx);
   broadcastState(room);
   landingCheck(room, idx, best.path);
@@ -722,7 +692,7 @@ function aiEventMove(room: Room, steps: number) {
   }
   if (best) {
     const path = findPath(room.ctx, p.pos!, best, steps);
-    p.pos = best; p.lastPath = path;
+    p.pos = best; p.lastPath = path; p.lastPathDashed = false;
     addLog(room, `${p.name} 前进到 <b>${best}</b>`, "pl" + idx);
     broadcastState(room);
     landingCheck(room, idx, path);
@@ -787,6 +757,7 @@ function triggerEvent(room: Room, station: string, idx: number, path: string[] |
     }
     case "back": {
       const res = goBack(room, idx, actualEv.n || 1);
+      p.lastPath = res.path; p.lastPathDashed = true;
       addLog(room, `${p.name} 后退到 <b>${res.pos}</b>`, "pl" + idx);
       if (res.path.length > 1) addLog(room, `后退路线：${res.path.join(" → ")}`, "pl" + idx);
       broadcastState(room);
@@ -805,16 +776,25 @@ function triggerEvent(room: Room, station: string, idx: number, path: string[] |
       if (!opts.length) { endTurn(room); return; }
       if (!p.isAI) {
         room.pendingSelect = { candidates: opts, hint: "选择目的地：点击高亮站点", forIdx: idx };
-        broadcastState(room);
         setTurnTimer(room);
+        broadcastState(room);
       } else {
         let best = opts[0], bd = distOf(room.ctx, best, room.target!);
         for (const o of opts) { const d = distOf(room.ctx, o, room.target!); if (d < bd) { bd = d; best = o; } }
         const from = p.pos!;
-        p.pos = best; p.lastPath = null; p.buff = 0;
-        addLog(room, `${p.name} 前往 <b>${best}</b>`, "pl" + idx);
-        broadcastState(room);
-        setTimeout(() => landingCheck(room, idx, [from, best]), 500);
+        p.pos = best;
+        p.buff = 0;
+        if (best === from) {
+          p.lastPath = null; p.lastPathDashed = false;
+          addLog(room, `${p.name} 选择留在 <b>${best}</b>，结束回合`, "pl" + idx);
+          broadcastState(room);
+          setTimeout(() => endTurn(room), 500);
+        } else {
+          p.lastPath = [from, best]; p.lastPathDashed = true;
+          addLog(room, `${p.name} 前往 <b>${best}</b>`, "pl" + idx);
+          broadcastState(room);
+          setTimeout(() => landingCheck(room, idx, [from, best]), 500);
+        }
       }
       return;
     }
@@ -840,6 +820,7 @@ function triggerEvent(room: Room, station: string, idx: number, path: string[] |
         else aiEventMove(room, net);
       } else if (net < 0) {
         const res = goBack(room, idx, -net);
+        p.lastPath = res.path; p.lastPathDashed = true;
         broadcastState(room);
         landingCheck(room, idx, res.path);
       } else endTurn(room);
@@ -886,9 +867,9 @@ function startEventMove(room: Room, steps: number, label: string) {
   room.phase = "rolled";
   room.dice = steps;
   room.eventSteps = steps;
+  setTurnTimer(room);
   broadcastState(room);
   addLog(room, `请选择前进 ${steps} 步的目的地（${label}）`, "e");
-  setTurnTimer(room);
 }
 
 function goBack(room: Room, idx: number, n: number): { pos: string; path: string[] } {
@@ -914,7 +895,7 @@ function goBack(room: Room, idx: number, n: number): { pos: string; path: string
     pos = best; visited.add(pos); backPath.push(pos); stepsTaken++;
   }
   if (stepsTaken < n) addLog(room, `⚠️ 退无可退，实际后退了 ${stepsTaken} 步`, "e");
-  p.pos = pos; p.lastPath = null;
+  p.pos = pos; p.lastPath = null; p.lastPathDashed = false;
   return { pos, path: backPath };
 }
 
@@ -941,7 +922,7 @@ function humanMove(room: Room, idx: number, station: string) {
   if (!path) return;
   room.eventSteps = null;
   const prev = p.pos!;
-  p.pos = station; p.lastPath = path; p.buff = 0;
+  p.pos = station; p.lastPath = path; p.lastPathDashed = false; p.buff = 0;
   addLog(room, `你从 <b>${prev}</b> 到 <b>${station}</b>`, "pl" + idx);
   broadcastState(room);
   landingCheck(room, idx, path);
@@ -962,7 +943,9 @@ function humanUseCard(room: Room, idx: number, station: string) {
   if (!p.hand.includes(station) || station === p.pos) return;
   const from = p.pos!;
   p.hand = p.hand.filter(s => s !== station);
-  p.pos = station; p.lastPath = null; p.buff = 0; p.extraRolls = 0;
+  p.pos = station;
+  p.lastPath = [from, station]; p.lastPathDashed = true;
+  p.buff = 0; p.extraRolls = 0;
   room.chainDepth = 0;
   addLog(room, `你使用站点卡传送至 <b>${station}</b>`, "pl" + idx);
   broadcastState(room);
@@ -975,16 +958,17 @@ function humanSelect(room: Room, idx: number, station: string) {
   const p = room.players[idx];
   const from = p.pos!;
   p.pos = station;
-  p.lastPath = null;
   p.buff = 0;
 
   if (station === from) {
+    p.lastPath = null; p.lastPathDashed = false;
     addLog(room, `你选择留在 <b>${station}</b>，结束回合`, "pl" + idx);
     broadcastState(room);
     endTurn(room);
     return;
   }
 
+  p.lastPath = [from, station]; p.lastPathDashed = true;
   addLog(room, `你前往 <b>${station}</b>`, "pl" + idx);
   broadcastState(room);
   landingCheck(room, idx, [from, station]);
@@ -1032,7 +1016,7 @@ function handleGameMessage(ws: WebSocket, ev: MessageEvent) {
     const name = msg.name || (ws as any).name || "房主";
     const host: Player = {
       id: playerId, name, isAI: false, connected: true, isHost: true, ws,
-      pos: null, cards: [], hand: [], skip: 0, buff: 0, lastPath: null,
+      pos: null, cards: [], hand: [], skip: 0, buff: 0, lastPath: null, lastPathDashed: false,
       pendingFlight: false, pendingDoubleRoll: false, multiRoll: null, extraRolls: 0, turnIndex: 0
     };
     room.players.push(host);
@@ -1057,7 +1041,7 @@ function handleGameMessage(ws: WebSocket, ev: MessageEvent) {
       if (room.players.length >= room.config.playerCount) { ws.send(JSON.stringify({ type: "error", message: "房间已满" })); return; }
       room.players.push({
         id: playerId, name, isAI: false, connected: true, isHost: false, ws,
-        pos: null, cards: [], hand: [], skip: 0, buff: 0, lastPath: null,
+        pos: null, cards: [], hand: [], skip: 0, buff: 0, lastPath: null, lastPathDashed: false,
         pendingFlight: false, pendingDoubleRoll: false, multiRoll: null, extraRolls: 0, turnIndex: 0
       });
     }
@@ -1097,6 +1081,10 @@ function handleGameMessage(ws: WebSocket, ev: MessageEvent) {
     if (room.hostId !== ctx.playerId) return;
     const target = room.players.find(p => p.id === msg.targetId);
     if (!target || target.isHost) return;
+    if (target.ws && target.connected) {
+      try { target.ws.send(JSON.stringify({ type: "kicked" })); } catch {}
+      try { target.ws.close(); } catch {}
+    }
     target.isAI = true; target.connected = false; target.ws = undefined;
     target.name = target.name.replace(/\(AI\)$/, "") + "(AI)";
     addLog(room, `👢 ${target.name} 被房主踢出，由 AI 接管`, "e");
@@ -1119,9 +1107,6 @@ function handleGameClose(ws: WebSocket) {
   gameSockets.delete(ws);
 }
 
-/* ============================================================
-   HTTP + WebSocket 入口（在原有基础上增加游戏分支）
-   ============================================================ */
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   const pathname = url.pathname;
@@ -1146,7 +1131,18 @@ Deno.serve(async (req) => {
   if (pathname.startsWith("/api")) {
     if (pathname === "/api/cities" && req.method === "GET") {
       const out: any = {};
-      for (const k in CITIES) out[k] = { name: CITIES[k].name, lines: CITIES[k].lines, events: CITIES[k].events, rail: CITIES[k].rail };
+      for (const k in CITIES) {
+        const c = CITIES[k];
+        const ctx = getCtx(k);
+        out[k] = {
+          name: c.name,
+          lines: c.lines,
+          events: c.events,
+          rail: c.rail,
+          targetPoolSize: ctx.TARGET_POOL.length,
+          badges: c.badges && c.badges.length ? c.badges : autoBadges(c)
+        };
+      }
       return new Response(JSON.stringify(out), { headers: { "content-type": "application/json" } });
     }
 
@@ -1161,9 +1157,7 @@ Deno.serve(async (req) => {
     if (pathname === "/api/tickets" && req.method === "GET") {
       const entries = kv.list({ prefix: ["tickets"] });
       const tickets = [];
-      for await (const entry of entries) {
-        tickets.push(entry.value);
-      }
+      for await (const entry of entries) tickets.push(entry.value);
       tickets.sort((a, b) => b.createdAt - a.createdAt);
       return new Response(JSON.stringify(tickets), { headers: { "content-type": "application/json" } });
     }
@@ -1179,12 +1173,10 @@ Deno.serve(async (req) => {
           return new Response(JSON.stringify({ error: `提交太频繁，请 ${remaining} 秒后再试` }), { status: 429, headers: { "content-type": "application/json" } });
         }
       }
-
       const body = await req.json();
       if (!body.type || !body.content) {
         return new Response(JSON.stringify({ error: "参数不完整" }), { status: 400 });
       }
-
       const ticket = {
         id: crypto.randomUUID(),
         type: body.type,
@@ -1193,11 +1185,9 @@ Deno.serve(async (req) => {
         ip: ip,
         createdAt: Date.now()
       };
-
       await kv.set(["tickets", ticket.id], ticket);
       await kv.set(rateLimitKey, Date.now(), { expireIn: 300000 });
       broadcast(JSON.stringify({ type: "update_tickets" }));
-
       return new Response(JSON.stringify({ success: true, ticket }), { headers: { "content-type": "application/json" } });
     }
 
@@ -1231,9 +1221,7 @@ Deno.serve(async (req) => {
     try {
       const htmlPath = "." + pathname + ".html";
       const stat = await Deno.stat(htmlPath);
-      if (stat.isFile) {
-        url.pathname = pathname + ".html";
-      }
+      if (stat.isFile) url.pathname = pathname + ".html";
     } catch (_e) {}
   }
 
