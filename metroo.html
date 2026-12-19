@@ -239,6 +239,12 @@ let mapGroup=null, pathLayer=null;
 let mapScale=1, mapTx=0, mapTy=0;
 let CX=850, CY=625, VB_W=1700, VB_H=1250;
 let pieces=[];
+let targetStar = null;
+
+function hexToRgba(hex, a) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
 let LABEL_BOXES = [];
 
 function applyTransform(){ if(!mapGroup) return; mapGroup.setAttribute('transform', `translate(${mapTx} ${mapTy}) translate(${CX} ${CY}) scale(${mapScale}) translate(${-CX} ${-CY})`); }
@@ -275,7 +281,9 @@ function drawMap(){
       mapGroup.appendChild(c);
     }
   }
-  drawLabels();
+  drawLabels();  
+  targetStar = createStar();
+  mapGroup.appendChild(targetStar);
   computeViewBox();
   applyTransform();
   renderPieces();
@@ -396,7 +404,25 @@ function drawLabels() {
     mapGroup.appendChild(t);
   }
 }
-
+function createStar() {
+  const g = document.createElementNS(NS, 'g');
+  g.style.pointerEvents = 'none';
+  g.style.display = 'none';
+  const pts = [];
+  const R = 9, r = 4;
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const rad = i % 2 === 0 ? R : r;
+    pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+  }
+  const poly = document.createElementNS(NS, 'polygon');
+  poly.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+  poly.setAttribute('fill', '#fbbf24');
+  poly.setAttribute('stroke', '#92400e');
+  poly.setAttribute('stroke-width', '1');
+  g.appendChild(poly);
+  return g;
+}
 function createPiece(color, outline) {
   const g = document.createElementNS(NS, 'g');
   g.style.pointerEvents = 'none';
@@ -518,7 +544,16 @@ function renderUI(){
   // 渲染棋子
   renderPieces();
   // 目标高亮
-  svg.querySelectorAll('circle[data-station]').forEach(c=>{ c.classList.toggle('target-mark', c.dataset.station===ROOM.target); });
+  svg.querySelectorAll('circle[data-station]').forEach(c=>{ c.classList.toggle('target-mark', c.dataset.station===ROOM.target); });  
+  if (targetStar) {
+    if (ROOM.target && COORDS[ROOM.target]) {
+      const [tx, ty] = COORDS[ROOM.target];
+      targetStar.style.display = '';
+      targetStar.setAttribute('transform', `translate(${tx} ${ty})`);
+    } else {
+      targetStar.style.display = 'none';
+    }
+  }
 
   // 提示
   if(ROOM.status==='playing'){
@@ -575,7 +610,22 @@ function connect(){
     }
     if(msg.type==='log'){ log(msg.html, msg.cls); return; }
     if(msg.type==='chat'){ appendChat(msg); return; }
-    if(msg.type==='eventPopup'){ $('epStation').textContent=msg.station; $('epDesc').textContent=msg.desc; $('eventPopup').classList.add('show'); setTimeout(()=>$('eventPopup').classList.remove('show'), 2200); return; }
+    if(msg.type==='eventPopup'){
+  const pl = ROOM && ROOM.players && ROOM.players[msg.idx];
+  const col = pl ? pl.color : { main:'#a78bfa', light:'#c4b5fd', name:'' };
+  const card = document.querySelector('#eventPopup .event-card');
+  const st = document.querySelector('#eventPopup .station');
+  if (card) {
+    card.style.borderColor = col.main;
+    card.style.boxShadow = `0 0 40px ${hexToRgba(col.main, 0.5)}, 0 10px 30px rgba(0,0,0,0.5)`;
+  }
+  if (st) st.style.color = col.light;
+  $('epStation').textContent = (col.name ? col.name + ' · ' : '') + msg.station;
+  $('epDesc').textContent = msg.desc;
+  $('eventPopup').classList.add('show');
+  setTimeout(()=>$('eventPopup').classList.remove('show'), 2200);
+  return;
+}
     if(msg.type==='claimPopup'){ $('cpStation').textContent=msg.station; $('cpTitle').textContent='获得目标站'; $('claimPopup').classList.add('show'); setTimeout(()=>$('claimPopup').classList.remove('show'), 2200); return; }
     if(msg.type==='gameOver'){
       const list=$('rankList'); list.innerHTML='';
