@@ -550,15 +550,21 @@ function beginTurn(room: Room) {
       room.pendingSelect = { candidates: opts, hint: "机场：点击任意站点直飞", forIdx: room.currentIdx };
       broadcastState(room);
       setTurnTimer(room);
-    } else {
-      let best = opts[0], bd = distOf(room.ctx, best, room.target!);
-      for (const o of opts) { const d = distOf(room.ctx, o, room.target!); if (d < bd) { bd = d; best = o; } }
-      const from = p.pos!;
-      p.pos = best;
-      addLog(room, `${p.name} 从机场直飞到 <b>${best}</b>`, "pl" + room.currentIdx);
-      broadcastState(room);
-      setTimeout(() => landingCheck(room, room.currentIdx, [from, best]), 600);
-    }
+         } else {
+        let best = opts[0], bd = distOf(room.ctx, best, room.target!);
+        for (const o of opts) { const d = distOf(room.ctx, o, room.target!); if (d < bd) { bd = d; best = o; } }
+        const from = p.pos!;
+        p.pos = best; p.lastPath = null; p.buff = 0;
+        if (best === from) {
+          addLog(room, `${p.name} 选择留在 <b>${best}</b>，结束回合`, "pl" + idx);
+          broadcastState(room);
+          setTimeout(() => endTurn(room), 500);
+        } else {
+          addLog(room, `${p.name} 前往 <b>${best}</b>`, "pl" + idx);
+          broadcastState(room);
+          setTimeout(() => landingCheck(room, idx, [from, best]), 500);
+        }
+      }
     return;
   }
   prepareRoll(room);
@@ -965,11 +971,20 @@ function humanUseCard(room: Room, idx: number, station: string) {
 function humanSelect(room: Room, idx: number, station: string) {
   if (!room.pendingSelect || room.pendingSelect.forIdx !== idx) return;
   if (!room.pendingSelect.candidates.includes(station)) return;
-  const sel = room.pendingSelect;
   room.pendingSelect = null;
   const p = room.players[idx];
   const from = p.pos!;
-  p.pos = station; p.lastPath = null; p.buff = 0;
+  p.pos = station;
+  p.lastPath = null;
+  p.buff = 0;
+
+  if (station === from) {
+    addLog(room, `你选择留在 <b>${station}</b>，结束回合`, "pl" + idx);
+    broadcastState(room);
+    endTurn(room);
+    return;
+  }
+
   addLog(room, `你前往 <b>${station}</b>`, "pl" + idx);
   broadcastState(room);
   landingCheck(room, idx, [from, station]);
