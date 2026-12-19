@@ -17,7 +17,7 @@
   .transfer { fill: #f8fafc; stroke: #0f172a; stroke-width: 1.8; }
   .station-label { fill: #cbd5e1; font-size: 6px; paint-order: stroke; stroke: #0b1220; stroke-width: 1.8px; stroke-linejoin: round; pointer-events: none; }
   .line-badge { font-size: 9px; font-weight: bold; paint-order: stroke; stroke: #0b1220; stroke-width: 2.2px; stroke-linejoin: round; pointer-events: none; }
-  .reachable { fill: #2563eb !important; stroke: #93c5fd !important; stroke-width: 2.5 !important; cursor: pointer; }
+  .reachable { cursor: pointer; }
   .target-mark { fill: #f59e0b !important; stroke: #fbbf24 !important; stroke-width: 3 !important; }
   .event-mark { stroke: #a78bfa !important; stroke-width: 2 !important; stroke-dasharray: 2.5 1.5; }
   .selectable { fill: #a78bfa !important; stroke: #ddd6fe !important; stroke-width: 3 !important; cursor: pointer; }
@@ -69,14 +69,21 @@
   @keyframes popIn { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .event-card .icon, .claim-card .icon, .rank-card .icon { font-size: 2em; margin-bottom: 6px; }
   .event-card .station, .claim-card .station { font-size: 1.15em; font-weight: bold; margin-bottom: 4px; }
+  .claim-card .title { font-size: 0.85em; color: #94a3b8; margin-bottom: 4px; }
   .event-card .desc { font-size: 0.88em; color: #cbd5e1; line-height: 1.5; }
-  #tooltip { position: fixed; display: none; background: #1e293b; border: 1px solid #a78bfa; border-radius: 8px; padding: 8px 12px; font-size: 0.78em; color: #e2e8f0; pointer-events: none; z-index: 80; max-width: 280px; line-height: 1.5; }
+  .rank-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+  .rank-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: #0f172a; font-size: 0.88em; border: 1px solid #334155; transition: all 0.2s; }
+  .rank-item.me { background: linear-gradient(90deg, rgba(59,130,246,0.28), rgba(59,130,246,0.06)); border-color: #3b82f6; box-shadow: 0 0 12px rgba(59,130,246,0.45); font-weight: bold; }
+  .rank-item .rank-no { width: 26px; font-weight: bold; color: #94a3b8; text-align: center; flex-shrink: 0; }
+  .rank-item.me .rank-no { color: #93c5fd; }
+  .rank-item .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .rank-item .rname { flex: 1; text-align: left; }
+  .rank-item .rscore { font-weight: bold; color: #fbbf24; flex-shrink: 0; }
   .lobby { max-width: 520px; margin: 0 auto; }
   .lobby label { display: block; font-size: 0.82em; color: #94a3b8; margin-top: 8px; }
   .lobby select, .lobby input { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 0.9em; margin-top: 3px; }
   .timer { font-weight: bold; color: #fbbf24; }
   .turn-indicator { display: inline-block; padding: 3px 10px; border-radius: 10px; background: #334155; font-size: 0.78em; margin-bottom: 6px; }
-  .player-row-host { border: 1px solid #fbbf24; border-radius: 5px; }
   .badge-host { font-size: 0.65em; background: #fbbf24; color: #1e293b; padding: 1px 5px; border-radius: 6px; }
   .badge-ai { font-size: 0.65em; background: #475569; color: #cbd5e1; padding: 1px 5px; border-radius: 6px; }
   .badge-off { font-size: 0.65em; background: #7f1d1d; color: #fecaca; padding: 1px 5px; border-radius: 6px; }
@@ -89,8 +96,8 @@
 <div id="eventPopup"><div class="event-card"><div class="icon">⚡</div><div class="station" id="epStation"></div><div class="desc" id="epDesc"></div></div></div>
 <div id="claimPopup"><div class="claim-card"><div class="icon">🏆</div><div class="title" id="cpTitle">获得目标站</div><div class="station" id="cpStation"></div></div></div>
 <div id="rankPopup"><div class="rank-card"><div class="icon">🏆</div><div class="title">游戏结束 · 排行榜</div><div class="rank-list" id="rankList"></div></div></div>
+<div class="modal" id="modal"><div class="modal-box"><h2 id="modalTitle"></h2><div id="modalBody"></div></div></div>
 
-<!-- 大厅 -->
 <div id="lobbyView" class="panel lobby">
   <h1>🚇 地铁桌游 · 联机</h1>
   <div class="sub">创建房间或通过房间码加入</div>
@@ -132,7 +139,6 @@
   </div>
 </div>
 
-<!-- 房间/游戏 -->
 <div class="app hidden" id="gameView">
   <div class="panel map-panel">
     <div style="position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:4px;z-index:10">
@@ -151,6 +157,7 @@
       <div class="sub" id="statusSub">等待开始…</div>
       <div class="row" id="lobbyControls">
         <button class="btn green small" id="btnStart">开始游戏</button>
+        <button class="btn small gray" id="btnRules">规则</button>
         <span style="font-size:0.72em;color:#94a3b8">等待玩家加入…</span>
       </div>
       <div class="turn-indicator" id="turnIndicator"></div>
@@ -183,14 +190,13 @@
 </div>
 
 <script>
-/* ================= 状态 ================= */
 let lastStateAt = Date.now();
 let ws = null;
 let myId = localStorage.getItem('playerId') || ('p-' + Math.random().toString(36).slice(2, 8));
 localStorage.setItem('playerId', myId);
-let ROOM = null;     // 最新 state
+let ROOM = null;
 let CITIES_DATA = {};
-let cityData = null; // 当前城市图
+let cityData = null;
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = document.getElementById('map');
@@ -198,16 +204,31 @@ const $ = id => document.getElementById(id);
 
 function toast(msg, ms=1500){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none', ms); }
 function log(msg, cls=''){ const d=document.createElement('div'); if(cls)d.className=cls; d.innerHTML=msg; $('log').appendChild(d); $('log').scrollTop=$('log').scrollHeight; }
+function hexToRgba(hex, a) {
+  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
 
-/* ================= 加载城市数据 ================= */
 async function loadCities(){
   const res = await fetch('/api/cities');
   CITIES_DATA = await res.json();
   const sel = $('citySelect'); sel.innerHTML='';
   for(const k in CITIES_DATA){ const o=document.createElement('option'); o.value=k; o.textContent=CITIES_DATA[k].name; sel.appendChild(o); }
+  sel.onchange = updateTargetLimit;
+  updateTargetLimit();
+}
+function updateTargetLimit(){
+  const key = $('citySelect').value;
+  const c = CITIES_DATA[key];
+  const size = c && c.targetPoolSize ? c.targetPoolSize : 70;
+  const min = Math.min(5, size);
+  $('targetCount').min = min;
+  $('targetCount').max = size;
+  let v = parseInt($('targetCount').value) || 15;
+  v = Math.max(min, Math.min(size, v));
+  $('targetCount').value = v;
 }
 
-/* ================= 图构建（仅渲染用） ================= */
 let ADJ={}, COORDS={}, STATION_LINES={}, ALL=[], DIST={};
 function buildGraph(cityKey){
   const c = CITIES_DATA[cityKey];
@@ -234,18 +255,15 @@ const isTransfer = n => STATION_LINES[n] && STATION_LINES[n].size > 1;
 function reachExact(start,n){ let cur=new Set([start]); for(let i=0;i<n;i++){ const nxt=new Set(); for(const s of cur) for(const nb of ADJ[s]) nxt.add(nb); cur=nxt; } return cur; }
 function findPath(start,end,n){ const q=[{node:start,path:[start]}]; const seen=new Set([start+':0']); while(q.length){ const {node,path}=q.shift(); const steps=path.length-1; if(steps===n){ if(node===end) return path; continue; } for(const nb of ADJ[node]){ const k=nb+':'+(steps+1); if(seen.has(k)) continue; seen.add(k); q.push({node:nb,path:[...path,nb]}); } } return null; }
 
-/* ================= 地图渲染 ================= */
-let mapGroup=null, pathLayer=null;
+let mapGroup=null, pathLayer=null, previewLayer=null;
 let mapScale=1, mapTx=0, mapTy=0;
 let CX=850, CY=625, VB_W=1700, VB_H=1250;
 let pieces=[];
 let targetStar = null;
-
-function hexToRgba(hex, a) {
-  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
-  return `rgba(${r},${g},${b},${a})`;
-}
 let LABEL_BOXES = [];
+let BADGE_BOXES = [];
+let previewEl = null;
+let suppressClick = false;
 
 function applyTransform(){ if(!mapGroup) return; mapGroup.setAttribute('transform', `translate(${mapTx} ${mapTy}) translate(${CX} ${CY}) scale(${mapScale}) translate(${-CX} ${-CY})`); }
 function zoomMap(f){ mapScale=Math.max(0.4,Math.min(4,mapScale*f)); applyTransform(); }
@@ -270,18 +288,24 @@ function drawMap(){
     const pl=document.createElementNS(NS,'polyline'); pl.setAttribute('points',pts.join(' ')); pl.setAttribute('class','line'); pl.setAttribute('stroke',line.color); mapGroup.appendChild(pl);
   }
   pathLayer=document.createElementNS(NS,'g'); mapGroup.appendChild(pathLayer);
+  previewLayer=document.createElementNS(NS,'g'); mapGroup.appendChild(previewLayer);
   const drawn=new Set();
   for(const line of cityData.lines){
     for(const [name,x,y] of line.stations){
       if(drawn.has(name)) continue; drawn.add(name);
       const c=document.createElementNS(NS,'circle'); c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',isTransfer(name)?4.5:3); c.setAttribute('class',isTransfer(name)?'transfer':'station'); c.dataset.station=name;
       if(cityData.events && cityData.events[name]) c.classList.add('event-mark');
-      c.addEventListener('mouseenter', e=>{ const ev=cityData.events&&cityData.events[name]; if(ev){ const tip=$('tooltip'); tip.innerHTML=`<b style="color:#a78bfa">⚡ ${name}</b><br>${ev.d}`; tip.style.display='block'; tip.style.left=Math.min(e.clientX+14,innerWidth-300)+'px'; tip.style.top=Math.min(e.clientY+14,innerHeight-100)+'px'; highlightOptions(name); } });
-      c.addEventListener('mouseleave', ()=>{ $('tooltip').style.display='none'; clearHover(); });
+      c.addEventListener('mouseenter', e=>{
+        const ev=cityData.events&&cityData.events[name];
+        if(ev){ const tip=$('tooltip'); tip.innerHTML=`<b style="color:#a78bfa">⚡ ${name}</b><br>${ev.d}`; tip.style.display='block'; tip.style.left=Math.min(e.clientX+14,innerWidth-300)+'px'; tip.style.top=Math.min(e.clientY+14,innerHeight-100)+'px'; highlightOptions(name); }
+        previewPathTo(name);
+      });
+      c.addEventListener('mouseleave', ()=>{ $('tooltip').style.display='none'; clearHover(); clearPreview(); });
       mapGroup.appendChild(c);
     }
   }
-  drawLabels();  
+  drawLabels();
+  drawBadges(cityData.badges || []);
   targetStar = createStar();
   mapGroup.appendChild(targetStar);
   computeViewBox();
@@ -377,11 +401,9 @@ function drawLabels() {
     return { l, r, t: p.y - 7, b: p.y + 2 };
   };
   const hit = (a, b) => !(a.r + 1.5 < b.l || a.l > b.r + 1.5 || a.b + 1.5 < b.t || a.t > b.b + 1.5);
-
   const order = [];
   for (const n in COORDS) if (isTransfer(n)) order.push(n);
   for (const n in COORDS) if (!isTransfer(n)) order.push(n);
-
   for (const name of order) {
     const [x, y] = COORDS[name];
     const pd = pref[name] || 'R';
@@ -404,6 +426,45 @@ function drawLabels() {
     mapGroup.appendChild(t);
   }
 }
+
+function drawBadges(badges){
+  BADGE_BOXES = [];
+  const hit = (a, b) => !(a.r + 1.5 < b.l || a.l > b.r + 1.5 || a.b + 1.5 < b.t || a.t > b.b + 1.5);
+  for (const [label, x0, y0, color] of badges){
+    const w = label.length * 9 + 8;
+    const h = 16;
+    const cands = [[0,0],[0,-20],[0,20],[-30,0],[30,0],[-30,-20],[30,-20],[-30,20],[30,20]];
+    let placed = false;
+    for (const [dx, dy] of cands){
+      const x = x0 + dx, y = y0 + dy;
+      const box = { l: x - w/2, r: x + w/2, t: y - h/2, b: y + h/2 };
+      let clash = false;
+      for (const lb of LABEL_BOXES) if (hit(box, lb)) { clash = true; break; }
+      if (!clash) for (const bb of BADGE_BOXES) if (hit(box, bb)) { clash = true; break; }
+      if (!clash){
+        BADGE_BOXES.push(box);
+        drawBadgeText(label, x, y, color);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed){
+      BADGE_BOXES.push({ l: x0 - w/2, r: x0 + w/2, t: y0 - h/2, b: y0 + h/2 });
+      drawBadgeText(label, x0, y0, color);
+    }
+  }
+}
+function drawBadgeText(label, x, y, color){
+  const t = document.createElementNS(NS, 'text');
+  t.setAttribute('x', x);
+  t.setAttribute('y', y + 4);
+  t.setAttribute('class', 'line-badge');
+  t.setAttribute('fill', color);
+  t.setAttribute('text-anchor', 'middle');
+  t.textContent = label;
+  mapGroup.appendChild(t);
+}
+
 function createStar() {
   const g = document.createElementNS(NS, 'g');
   g.style.pointerEvents = 'none';
@@ -426,32 +487,18 @@ function createStar() {
 function createPiece(color, outline) {
   const g = document.createElementNS(NS, 'g');
   g.style.pointerEvents = 'none';
-
   const shadow = document.createElementNS(NS, 'ellipse');
-  shadow.setAttribute('rx', '7');
-  shadow.setAttribute('ry', '2.8');
-  shadow.setAttribute('cy', '3.5');
-  shadow.setAttribute('fill', 'rgba(0,0,0,0.45)');
-  g.appendChild(shadow);
-
+  shadow.setAttribute('rx', '7'); shadow.setAttribute('ry', '2.8'); shadow.setAttribute('cy', '3.5');
+  shadow.setAttribute('fill', 'rgba(0,0,0,0.45)'); g.appendChild(shadow);
   const body = document.createElementNS(NS, 'path');
   body.setAttribute('d', 'M -6,1 Q -6,-6 0,-6 Q 6,-6 6,1 Q 6,3.5 0,3.5 Q -6,3.5 -6,1 Z');
-  body.setAttribute('fill', color);
-  body.setAttribute('stroke', outline);
-  body.setAttribute('stroke-width', '1.2');
+  body.setAttribute('fill', color); body.setAttribute('stroke', outline); body.setAttribute('stroke-width', '1.2');
   g.appendChild(body);
-
   const hi = document.createElementNS(NS, 'ellipse');
-  hi.setAttribute('cx', '-2');
-  hi.setAttribute('cy', '-2.8');
-  hi.setAttribute('rx', '2');
-  hi.setAttribute('ry', '1.1');
-  hi.setAttribute('fill', 'rgba(255,255,255,0.45)');
-  g.appendChild(hi);
-
+  hi.setAttribute('cx', '-2'); hi.setAttribute('cy', '-2.8'); hi.setAttribute('rx', '2'); hi.setAttribute('ry', '1.1');
+  hi.setAttribute('fill', 'rgba(255,255,255,0.45)'); g.appendChild(hi);
   return g;
 }
-
 function renderPieces(){
   if(!ROOM || !ROOM.players) return;
   if(mapGroup){ mapGroup.querySelectorAll('.piece-g').forEach(e=>e.remove()); }
@@ -468,8 +515,76 @@ function renderPieces(){
   });
 }
 
-function clearReach(){ svg.querySelectorAll('.reachable').forEach(c=>c.classList.remove('reachable')); }
-function showReach(set){ svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(set.has(c.dataset.station)) c.classList.add('reachable'); }); }
+function drawPaths(){
+  if(!pathLayer || !ROOM) return;
+  pathLayer.innerHTML = '';
+  ROOM.players.forEach(pl=>{
+    if(!pl.lastPath || pl.lastPath.length < 2) return;
+    const pts = pl.lastPath.map(n => COORDS[n] ? COORDS[n].join(',') : null).filter(Boolean).join(' ');
+    if(!pts) return;
+    const poly = document.createElementNS(NS,'polyline');
+    poly.setAttribute('points', pts);
+    poly.setAttribute('fill','none');
+    poly.setAttribute('stroke', pl.color.main);
+    poly.setAttribute('stroke-width','1.5');
+    poly.setAttribute('stroke-linecap','round');
+    poly.setAttribute('stroke-linejoin','round');
+    if (pl.lastPathDashed) poly.setAttribute('stroke-dasharray','5 3');
+    poly.setAttribute('opacity','0.8');
+    pathLayer.appendChild(poly);
+  });
+}
+function clearPreview(){ if(previewEl){ previewEl.remove(); previewEl = null; } }
+function previewPathTo(station){
+  clearPreview();
+  if(!ROOM || ROOM.status !== 'playing') return;
+  const isMyTurn = ROOM.players[ROOM.currentIdx] && ROOM.players[ROOM.currentIdx].id === myId && !ROOM.players[ROOM.currentIdx].isAI;
+  if(!isMyTurn || ROOM.phase !== 'rolled') return;
+  const me = ROOM.players.find(p => p.id === myId);
+  if(!me || !me.pos) return;
+  const steps = ROOM.eventSteps !== null ? ROOM.eventSteps : ROOM.dice;
+  const reach = reachExact(me.pos, steps);
+  if(!reach.has(station)) return;
+  const path = findPath(me.pos, station, steps);
+  if(!path || path.length < 2) return;
+  const pts = path.map(n => COORDS[n] ? COORDS[n].join(',') : null).filter(Boolean).join(' ');
+  if(!pts) return;
+  const poly = document.createElementNS(NS,'polyline');
+  poly.setAttribute('points', pts);
+  poly.setAttribute('fill','none');
+  poly.setAttribute('stroke', me.color.main);
+  poly.setAttribute('stroke-width','1.5');
+  poly.setAttribute('stroke-linecap','round');
+  poly.setAttribute('stroke-linejoin','round');
+  poly.setAttribute('stroke-dasharray','4 2');
+  poly.setAttribute('opacity','0.8');
+  previewLayer.appendChild(poly);
+  previewEl = poly;
+}
+
+function clearReach(){
+  svg.querySelectorAll('.reachable').forEach(c=>{
+    c.classList.remove('reachable');
+    c.style.removeProperty('fill');
+    c.style.removeProperty('stroke');
+    c.style.removeProperty('stroke-width');
+    c.style.removeProperty('cursor');
+  });
+}
+function showReach(set, color){
+  clearReach();
+  const main = color ? color.main : '#2563eb';
+  const light = color ? color.light : '#93c5fd';
+  svg.querySelectorAll('circle[data-station]').forEach(c=>{
+    if(set.has(c.dataset.station)){
+      c.classList.add('reachable');
+      c.style.setProperty('fill', main, 'important');
+      c.style.setProperty('stroke', light, 'important');
+      c.style.setProperty('stroke-width', '2.5', 'important');
+      c.style.setProperty('cursor', 'pointer');
+    }
+  });
+}
 function clearHover(){ svg.querySelectorAll('.hover-highlight').forEach(c=>c.classList.remove('hover-highlight')); }
 function hoverHighlight(name){ svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(c.dataset.station===name) c.classList.add('hover-highlight'); }); }
 function highlightOptions(eventName){
@@ -481,7 +596,30 @@ function highlightOptions(eventName){
   svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(targets.has(c.dataset.station)) c.classList.add('hover-highlight'); });
 }
 
-/* ================= 渲染 UI ================= */
+function showEventInfo(name){
+  const ev = cityData && cityData.events && cityData.events[name];
+  if(!ev) return;
+  const typeNames = {
+    skip:'停留', back:'后退', front:'前进', none:'无事', extraRoll:'额外投骰', invest:'投资',
+    condByLine:'条件（按线路）', condByPoint:'条件（按点数）', choice:'选择目的地', airport:'机场'
+  };
+  $('modalTitle').textContent = `⚡ ${name}`;
+  let optsHtml = '';
+  const targets = new Set();
+  function collect(e){ if(!e) return; if(e.opts) e.opts.forEach(o=>targets.add(o)); if(e.t==='rail') cityData.rail.forEach(o=>targets.add(o)); if(e.cases) e.cases.forEach(c=>collect(c)); if(e.else) collect(e.else); }
+  collect(ev);
+  if(targets.size > 0 && targets.size < 30){
+    optsHtml = '<p style="margin-top:8px"><b>可选目的地（悬停高亮）：</b></p><ul style="margin-left:20px;color:#a78bfa;font-size:0.95em;line-height:1.8;max-height:150px;overflow-y:auto;">' +
+      [...targets].map(o => `<li style="cursor:pointer;padding:1px 0" onmouseenter="hoverHighlight('${o}')" onmouseleave="clearHover()">${o}</li>`).join('') + '</ul>';
+  } else if(ev.t === 'airport'){
+    optsHtml = '<p style="margin-top:8px"><b>可选目的地：</b>任意站点</p>';
+  }
+  $('modalBody').innerHTML = `<div style="font-size:0.9em;line-height:1.7;color:#cbd5e1">
+    <p><b>类型：</b>${typeNames[ev.t] || ev.t}</p>
+    <p><b>效果：</b>${ev.d}</p>${optsHtml}</div>`;
+  $('modal').classList.add('show');
+}
+
 function renderUI(){
   if(!ROOM) return;
   $('roomCodeLabel').textContent = '房间码：' + ROOM.roomId;
@@ -491,7 +629,6 @@ function renderUI(){
   $('turnIndicator').textContent = p ? (ROOM.status==='playing' ? `当前：${p.name}` : (ROOM.status==='lobby'?'等待开始':'已结束')) : '';
   $('statusSub').textContent = ROOM.status === 'lobby' ? `等待开始（${ROOM.players.length}/${ROOM.config.playerCount}）` : (ROOM.status==='playing'?'游戏中':'已结束');
 
-  // 玩家列表
   const list = $('statList'); list.innerHTML='';
   ROOM.players.forEach((pl, i)=>{
     const row=document.createElement('div');
@@ -509,7 +646,6 @@ function renderUI(){
   $('targetName').textContent = ROOM.target || '—';
   $('queueRemain').textContent = ROOM.status==='playing' ? `剩余 ${ROOM.queueLength} 个目标站` : '';
 
-  // 手牌
   const hand = ROOM.players.find(x=>x.id===myId);
   const h=$('hand'); h.innerHTML='';
   if(hand && hand.hand){
@@ -525,7 +661,6 @@ function renderUI(){
     }
   }
 
-  // 骰子按钮
   const roll=$('btnRoll'), skip=$('btnSkip');
   roll.disabled = !(isMyTurn && ROOM.phase==='idle');
   skip.style.display = (isMyTurn && ROOM.phase==='rolled')?'inline-block':'none';
@@ -535,27 +670,26 @@ function renderUI(){
   if(ROOM.phase==='rolled' && isMyTurn && !ROOM.pendingSelect){
     const steps = ROOM.eventSteps!==null ? ROOM.eventSteps : ROOM.dice;
     const reach = reachExact(hand.pos, steps);
-    clearReach(); showReach(reach);
+    showReach(reach, ROOM.players[ROOM.currentIdx].color);
   } else { clearReach(); }
+
   if(ROOM.pendingSelect && ROOM.pendingSelect.forIdx===ROOM.players.findIndex(x=>x.id===myId)){
     svg.querySelectorAll('circle[data-station]').forEach(c=>{ if(ROOM.pendingSelect.candidates.includes(c.dataset.station)) c.classList.add('selectable'); });
   } else { svg.querySelectorAll('.selectable').forEach(c=>c.classList.remove('selectable')); }
 
-  // 渲染棋子
   renderPieces();
-  // 目标高亮
-  svg.querySelectorAll('circle[data-station]').forEach(c=>{ c.classList.toggle('target-mark', c.dataset.station===ROOM.target); });  
+  drawPaths();
+  if(ROOM.phase!=='rolled' || !isMyTurn) clearPreview();
+
+  svg.querySelectorAll('circle[data-station]').forEach(c=>{ c.classList.toggle('target-mark', c.dataset.station===ROOM.target); });
   if (targetStar) {
     if (ROOM.target && COORDS[ROOM.target]) {
       const [tx, ty] = COORDS[ROOM.target];
       targetStar.style.display = '';
       targetStar.setAttribute('transform', `translate(${tx} ${ty})`);
-    } else {
-      targetStar.style.display = 'none';
-    }
+    } else targetStar.style.display = 'none';
   }
 
-  // 提示
   if(ROOM.status==='playing'){
     if(isMyTurn){
       if(ROOM.pendingSelect) $('hint').textContent = ROOM.pendingSelect.hint || '请选择站点';
@@ -565,7 +699,6 @@ function renderUI(){
       $('hint').textContent = p ? `${p.name} 行动中…` : '';
     }
   }
-  // 倒计时
   updateTimer();
 }
 
@@ -588,20 +721,28 @@ function focusOn(station){
   applyTransform();
 }
 
-/* ================= WebSocket ================= */
 function connect(){
   ws = new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws');
   ws.onopen = ()=>{ ws.send(JSON.stringify({type:'hello', playerId:myId, name:$('myName').value})); };
   ws.onmessage = (ev)=>{
     const msg = JSON.parse(ev.data);
-    if(msg.type==='hello'){ myId=msg.playerId; localStorage.setItem('playerId', myId); return; }
+    if(msg.type==='hello'){
+      myId=msg.playerId; localStorage.setItem('playerId', myId);
+      const lastRoom = localStorage.getItem('lastRoomId');
+      if(lastRoom && !ROOM){
+        ws.send(JSON.stringify({type:'joinRoom', roomId:lastRoom, name:$('myName').value}));
+      }
+      return;
+    }
     if(msg.type==='roomCreated' || msg.type==='roomJoined'){
+      localStorage.setItem('lastRoomId', msg.roomId);
       $('lobbyView').classList.add('hidden'); $('gameView').classList.remove('hidden');
       return;
     }
     if(msg.type==='state'){
-  		ROOM = msg;
-  		lastStateAt = Date.now();
+      ROOM = msg;
+      lastStateAt = Date.now();
+      localStorage.setItem('lastRoomId', ROOM.roomId);
       if(!cityData || cityData.name !== ROOM.cityName){ buildGraph(ROOM.config.city); drawMap(); }
       renderUI();
       $('log').innerHTML=''; (ROOM.logs||[]).forEach(l=>log(l.html, l.cls));
@@ -611,29 +752,48 @@ function connect(){
     if(msg.type==='log'){ log(msg.html, msg.cls); return; }
     if(msg.type==='chat'){ appendChat(msg); return; }
     if(msg.type==='eventPopup'){
-  const pl = ROOM && ROOM.players && ROOM.players[msg.idx];
-  const col = pl ? pl.color : { main:'#a78bfa', light:'#c4b5fd', name:'' };
-  const card = document.querySelector('#eventPopup .event-card');
-  const st = document.querySelector('#eventPopup .station');
-  if (card) {
-    card.style.borderColor = col.main;
-    card.style.boxShadow = `0 0 40px ${hexToRgba(col.main, 0.5)}, 0 10px 30px rgba(0,0,0,0.5)`;
-  }
-  if (st) st.style.color = col.light;
-  $('epStation').textContent = (col.name ? col.name + ' · ' : '') + msg.station;
-  $('epDesc').textContent = msg.desc;
-  $('eventPopup').classList.add('show');
-  setTimeout(()=>$('eventPopup').classList.remove('show'), 2200);
-  return;
-}
-    if(msg.type==='claimPopup'){ $('cpStation').textContent=msg.station; $('cpTitle').textContent='获得目标站'; $('claimPopup').classList.add('show'); setTimeout(()=>$('claimPopup').classList.remove('show'), 2200); return; }
+      $('claimPopup').classList.remove('show');
+      const pl = ROOM && ROOM.players && ROOM.players[msg.idx];
+      const col = pl ? pl.color : { main:'#a78bfa', light:'#c4b5fd', name:'' };
+      const card = document.querySelector('#eventPopup .event-card');
+      const st = document.querySelector('#eventPopup .station');
+      if (card) { card.style.borderColor = col.main; card.style.boxShadow = `0 0 40px ${hexToRgba(col.main,0.5)}, 0 10px 30px rgba(0,0,0,0.5)`; }
+      if (st) st.style.color = col.light;
+      $('epStation').textContent = (col.name ? col.name + ' · ' : '') + msg.station;
+      $('epDesc').textContent = msg.desc;
+      $('eventPopup').classList.add('show');
+      setTimeout(()=>$('eventPopup').classList.remove('show'), 2200);
+      return;
+    }
+    if(msg.type==='claimPopup'){
+      const pl = ROOM && ROOM.players && ROOM.players[msg.idx];
+      const col = pl ? pl.color : { main:'#fbbf24', light:'#fde68a', name:'' };
+      $('cpStation').textContent = msg.station;
+      $('cpTitle').textContent = (pl ? pl.name + ' ' : '') + '获得目标站';
+      const card = document.querySelector('#claimPopup .claim-card');
+      if(card){ card.style.borderColor = col.main; card.style.boxShadow = `0 0 40px ${hexToRgba(col.main,0.5)}, 0 10px 30px rgba(0,0,0,0.5)`; }
+      document.querySelector('#claimPopup .station').style.color = col.light;
+      $('claimPopup').classList.add('show');
+      setTimeout(()=>$('claimPopup').classList.remove('show'), 2200);
+      return;
+    }
+    if(msg.type==='hidePopup'){ if(msg.popup==='claim') $('claimPopup').classList.remove('show'); return; }
     if(msg.type==='gameOver'){
       const list=$('rankList'); list.innerHTML='';
-      msg.ranking.forEach(r=>{ const d=document.createElement('div'); d.style.cssText='display:flex;gap:8px;padding:6px 10px;background:#0f172a;border-radius:6px;margin:4px 0;font-size:0.88em'; d.innerHTML=`<b>${r.rank}</b><span style="color:${r.color.light}">${r.name}</span><span style="margin-left:auto;color:#fbbf24">${r.score} 张</span>`; list.appendChild(d); });
+      msg.ranking.forEach(r=>{
+        const d=document.createElement('div');
+        d.className='rank-item'+(r.id===myId?' me':'');
+        d.innerHTML=`<span class="rank-no">${r.rank}</span><span class="dot" style="background:${r.color.main}"></span><span class="rname" style="color:${r.color.light}">${r.name}</span><span class="rscore">${r.score} 张</span>`;
+        list.appendChild(d);
+      });
       $('rankPopup').classList.add('show'); return;
     }
     if(msg.type==='timeout'){ toast('超时，自动跳过回合'); return; }
-    if(msg.type==='error'){ toast(msg.message); return; }
+    if(msg.type==='kicked'){ toast('你已被房主踢出'); localStorage.removeItem('lastRoomId'); setTimeout(()=>location.reload(), 1500); return; }
+    if(msg.type==='error'){
+      if(msg.message && (msg.message.includes('房间不存在') || msg.message.includes('游戏已开始'))) localStorage.removeItem('lastRoomId');
+      toast(msg.message); return;
+    }
   };
 }
 function appendChat(c){
@@ -643,7 +803,6 @@ function appendChat(c){
   box.appendChild(d); box.scrollTop=box.scrollHeight;
 }
 
-/* ================= 交互 ================= */
 $('btnCreate').onclick = ()=>{
   if(!ws || ws.readyState!==1){ toast('未连接'); return; }
   ws.send(JSON.stringify({ type:'createRoom', name:$('myName').value, config:{
@@ -669,7 +828,24 @@ $('chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter') $('btnSend')
 window.kick = (id)=>{ if(confirm('确定踢出该玩家？')) ws.send(JSON.stringify({type:'kick', targetId:id})); };
 $('targetName').onclick = ()=>{ if(ROOM && ROOM.target) focusOn(ROOM.target); };
 
+$('btnRules').onclick = ()=>{
+  $('modalTitle').textContent = '规则';
+  $('modalBody').innerHTML = `<div style="font-size:0.85em;line-height:1.7;color:#cbd5e1">
+    <p><b>人数</b>：1 名玩家 + 1~9 名 AI，共 2~10 人。目标站数可在 [5, 目标池大小] 内自定义。</p>
+    <p><b>目标</b>：每轮公示一个目标站，最先恰好停在目标站的玩家获得该卡。抽完目标站卡堆后，卡多者胜。</p>
+    <p><b>移动</b>：投骰子，必须恰好走满点数，路线自由规划，可换乘。移动路径会在地图上显示。</p>
+    <p><b>传送</b>：每人初始2张手牌，赢到的目标站卡也会加入手牌。可在自己回合代替投骰，直接传送到手牌站点。手牌使用后弃掉，但已获得的分数保留。</p>
+    <p><b>事件站</b>：到达即触发效果。如果目标站本身是事件站，获得卡片后仍会触发事件。</p>
+    <p><b>查看事件</b>：PC 鼠标悬停或右键事件站可查看；触屏长按事件站可查看。悬停事件站时，可前往的目标站会粉色高亮。</p>
+    <p><b>缩放/拖动</b>：滚轮缩放，拖动平移；触屏双指缩放、单指拖动。</p>
+    <p><b>停留</b>：若需停留N回合，下N个回合自动跳过。</p>
+  </div>`;
+  $('modal').classList.add('show');
+};
+$('modal').addEventListener('click', e=>{ if(e.target===$('modal')) $('modal').classList.remove('show'); });
+
 svg.addEventListener('click', e=>{
+  if(suppressClick){ suppressClick=false; return; }
   if(!ROOM || ROOM.status!=='playing') return;
   const c = e.target.closest('circle[data-station]'); if(!c) return;
   const station = c.dataset.station;
@@ -685,24 +861,94 @@ svg.addEventListener('click', e=>{
   if(reach.has(station)) ws.send(JSON.stringify({type:'move', station}));
 });
 
-/* 缩放/拖动 */
-let drag=null;
+svg.addEventListener('contextmenu', e=>{
+  const c = e.target.closest('circle[data-station]'); if(!c) return;
+  const name = c.dataset.station;
+  if(cityData && cityData.events && cityData.events[name]){ e.preventDefault(); showEventInfo(name); }
+});
+
+let pointers = new Map();
+let drag = null;
+let pinch = null;
+let longPressTimer = null;
+
 svg.addEventListener('pointerdown', e=>{
   if(e.pointerType==='mouse' && e.button!==0) return;
-  drag={x:e.clientX,y:e.clientY,tx:mapTx,ty:mapTy,moved:false};
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  $('tooltip').style.display='none';
+  clearHover();
+
+  if(pointers.size === 1){
+    drag = { x: e.clientX, y: e.clientY, tx: mapTx, ty: mapTy, moved: false };
+    const c = e.target.closest('circle[data-station]');
+    if(c){
+      const station = c.dataset.station;
+      longPressTimer = setTimeout(()=>{
+        const me = ROOM && ROOM.players.find(x=>x.id===myId);
+        const isMyTurn = ROOM && ROOM.players[ROOM.currentIdx] && ROOM.players[ROOM.currentIdx].id===myId && !ROOM.players[ROOM.currentIdx].isAI;
+        if(ROOM && ROOM.status==='playing' && isMyTurn && ROOM.phase==='rolled' && me && me.pos){
+          const steps = ROOM.eventSteps!==null ? ROOM.eventSteps : ROOM.dice;
+          const reach = reachExact(me.pos, steps);
+          if(reach.has(station)){ previewPathTo(station); longPressTimer = null; return; }
+        }
+        if(cityData && cityData.events && cityData.events[station]) showEventInfo(station);
+        longPressTimer = null;
+      }, 500);
+    }
+  } else if(pointers.size === 2){
+    if(longPressTimer){ clearTimeout(longPressTimer); longPressTimer = null; }
+    drag = null;
+    const [p1, p2] = [...pointers.values()];
+    pinch = { dist: Math.hypot(p1.x-p2.x, p1.y-p2.y), cx: (p1.x+p2.x)/2, cy: (p1.y+p2.y)/2, tx: mapTx, ty: mapTy, scale: mapScale };
+  }
 });
+
 window.addEventListener('pointermove', e=>{
-  if(!drag) return;
-  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-  if(!drag.moved && Math.hypot(dx,dy)>5) drag.moved=true;
-  if(drag.moved){
-    const rect=svg.getBoundingClientRect();
-    const kx=VB_W/rect.width, ky=VB_H/rect.height;
-    mapTx=drag.tx+dx*kx; mapTy=drag.ty+dy*ky;
+  if(!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if(pointers.size === 1 && drag){
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if(!drag.moved && Math.hypot(dx,dy) > 5){ drag.moved = true; suppressClick = true; if(longPressTimer){ clearTimeout(longPressTimer); longPressTimer=null; } clearPreview(); }
+    if(drag.moved){
+      const rect = svg.getBoundingClientRect();
+      const kx = VB_W/rect.width, ky = VB_H/rect.height;
+      mapTx = drag.tx + dx*kx; mapTy = drag.ty + dy*ky;
+      applyTransform();
+    }
+  } else if(pointers.size === 2 && pinch){
+    const [p1,p2] = [...pointers.values()];
+    const dist = Math.hypot(p1.x-p2.x, p1.y-p2.y);
+    const factor = dist / pinch.dist;
+    const newScale = Math.max(0.4, Math.min(4, pinch.scale * factor));
+    const rect = svg.getBoundingClientRect();
+    const kx = VB_W/rect.width, ky = VB_H/rect.height;
+    const px = (pinch.cx - rect.left) * kx, py = (pinch.cy - rect.top) * ky;
+    const gx = (px - pinch.tx - CX)/pinch.scale + CX;
+    const gy = (py - pinch.ty - CY)/pinch.scale + CY;
+    mapTx = px - CX - (gx-CX)*newScale;
+    mapTy = py - CY - (gy-CY)*newScale;
+    mapScale = newScale;
     applyTransform();
   }
 });
-window.addEventListener('pointerup', ()=>{ drag=null; });
+
+window.addEventListener('pointerup', e=>{
+  pointers.delete(e.pointerId);
+  if(longPressTimer){ clearTimeout(longPressTimer); longPressTimer=null; }
+  clearPreview();
+  if(pointers.size < 2) pinch = null;
+  if(pointers.size === 0) drag = null;
+  setTimeout(()=>{ suppressClick = false; }, 50);
+});
+window.addEventListener('pointercancel', e=>{
+  pointers.delete(e.pointerId);
+  if(longPressTimer){ clearTimeout(longPressTimer); longPressTimer=null; }
+  clearPreview();
+  if(pointers.size < 2) pinch = null;
+  if(pointers.size === 0) drag = null;
+});
+
 svg.addEventListener('wheel', e=>{
   e.preventDefault();
   const rect=svg.getBoundingClientRect();
@@ -715,7 +961,6 @@ svg.addEventListener('wheel', e=>{
   mapScale=newScale; applyTransform();
 }, {passive:false});
 
-/* 启动 */
 loadCities().then(connect);
 </script>
 </body>
